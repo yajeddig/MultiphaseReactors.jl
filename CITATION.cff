@@ -10,6 +10,12 @@ authors:
   - family-names: Ajeddig
     given-names: Younes
 version: 0.1.0
+date-released: 2026-12-13
+doi: 10.5281/zenodo.25159714
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25159715
+    description: "v0.1.0"
 license: AGPL-3.0-only
 repository-code: "https://github.com/yajeddig/MultiphaseReactors.jl"
 keywords:

@@ -143,11 +143,17 @@ Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Citation
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25159714.svg)](https://doi.org/10.5281/zenodo.25159714)
+
 To cite the package, use [`CITATION.cff`](CITATION.cff) (the "Cite this repository"
 button of GitHub):
 
-> Ajeddig Y. (2026). MultiphaseReactors.jl, version 0.1.0.
-> https://github.com/yajeddig/MultiphaseReactors.jl
+> Ajeddig Y. (2026). MultiphaseReactors.jl. Zenodo.
+> https://doi.org/10.5281/zenodo.25159714
+
+This DOI designates the package whatever its version and always resolves to the latest
+one. To cite a precise version, use its own DOI: for version 0.1.0,
+[10.5281/zenodo.25159715](https://doi.org/10.5281/zenodo.25159715).
 
 A work that uses the measured data of the examples must cite the articles they come
 from (see [`data/experiments/README.md`](data/experiments/README.md)), and the Thermoddem
