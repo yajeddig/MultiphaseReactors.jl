@@ -1,0 +1,12 @@
+# Example 6: gypsum at 100 mmol/L and 21 degC with the law of the empirical delay: the changes
+# of config_100mM_21C.yaml on top of empirical_50mM_21C.yaml. See README.md.
+extends: empirical_50mM_21C.yaml
+
+solution:
+  recipe:
+    CaCl2: 0.100
+    Na2SO4: 0.100
+
+observations:
+  series:
+    - {name: alpha, series: alpha_100mM_21C, operator: {normalisation: 600.0}}

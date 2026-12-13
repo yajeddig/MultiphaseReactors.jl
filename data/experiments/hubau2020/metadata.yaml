@@ -1,0 +1,100 @@
+source:
+  reference: "Hubau A., Guezennec A.-G., Joulian C., Falagán C., Dew D., Hudson-Edwards K.A. (2020). Bioleaching to reprocess sulfidic polymetallic primary mining residues: Determination of metal leaching mechanisms. Hydrometallurgy 197, 105484."
+  doi: "10.1016/j.hydromet.2020.105484"
+  access: "Open access PDF (Zenodo record 4139313, ORE Exeter)"
+  article_licence: "CC BY-NC-ND 4.0"
+  licence_note: "The digitized values are factual data read on the figures. They are not covered by the licence of the package; see the NOTICE file of this directory. Cite the article at each reuse."
+
+system:
+  solid: "Secondary ore of Sotkamo (Terrafame): altered iron sulfides 12 %, jarosite 11 %, pyrite 2.5 %, quartz, feldspars (table2_mineralogie.csv)"
+  composition: "table1_composition_elementaire.csv (Fe 7.5 %, total S 5.7 %, of which 40 % sulfate, 45 % sulfide, 15 % elemental sulfur)"
+  reactor: "Stirred reactor of 2 L, batch"
+  medium: "0Km (BRGM)"
+  pulp_density: "10 % w/w (third subculture)"
+  gas: "Air + 1 % CO2, 60 L/h (biotic tests); 120 L/h (comparison of the biotic and abiotic tests)"
+  gene_copies: "Published in the text (qPCR, copies per mL of pulp): acidified water 2.3e5 (day 14) and 5.7e5 (day 24); 0Km with the original ore and 0Km with the autoclaved ore 2.0e7 and 3.0e7 at day 14 (attribution not stated), stable until the end; N55 of the comparison (Fig. 9 and 10, 120 L/h) 3.4e7 at day 14, attributed from the context. No copy number for KCC and TW48."
+  consortia:
+    KCC_42C: "BRGM-KCC at 42 °C"
+    TW48_48C: "TW48 at 48 °C"
+    N55_55C: "N55 at 55 °C"
+  abiotic_tests: "55 °C, 10 % w/w, no inoculum, 200 mL of Fe(III) at 1 g/L and pH 1.7 added at the start. Three variants: 0Km + original solid; 0Km + autoclaved solid (3 x 110 °C, 30 min); acidified water at pH 1.7 + original solid"
+  regulation: "pH held by additions of H2SO4; the curve 'SO4 calc 0Km + régulation pH' of Fig. 6 gives the sulfate brought by the acid"
+  duration: "14 days (biotic tests), 24 days (abiotic tests)"
+
+measurements:
+  Eh: "Given against SHE in the figures. Reference electrode not stated in the methods."
+  Fe2_Fe3: "Not measured separately. Only the total iron is measured (MP-AES)."
+  metals: "Fe, Ni, Co, Zn, Cu by MP-AES"
+  acid_consumption: "Fig. 3 in mol H+ per kg of solid; Fig. 9 in mmol"
+
+digitization:
+  method: "Raster figures at 150 dpi. Visual reading on a gridded enlargement, then automatic recentring on the centre of the nearest marker. Bars: automatic detection of the upper edge. Each figure checked by drawing the points over it (these overlays reproduce the figures and are not distributed)."
+  resolution_per_pixel:
+    fig3: "0.76 mV; 0.0076 mol H+/kg"
+    fig4A: "1.2 mg/L Zn; 0.46 mg/L Ni"
+    fig4B: "0.29 mg/L Cu; 0.12 mg/L Co"
+    fig4C: "11.7 mg/L Fe"
+    fig6: "75 mg/L SO4"
+    fig9: "1.3 mV; 2.2 mmol H+"
+    fig10CD: "0.45 % Co; 11.6 mg/L Fe"
+    fig10A: "0.22 % of Cu yield (publisher's version, 300 dpi)"
+    bars_fig5_fig7_fig11: "0.15 to 0.31 point of %"
+  uncertainty: "±2 pixels on the recentred points, that is 1 to 2 % of full scale. The points 'lecture_visuelle' are within ±3 to 5 pixels."
+  # The names of the statuses are those of the column `statut` of the CSV files.
+  statuses:
+    ok: "Point recentred on a marker, series identified without ambiguity"
+    superpose: "Several markers merged: the same value is given to the series concerned"
+    attribution_incertaine: "Reliable value, but the series it belongs to is uncertain (curves that cross, or grey markers very close to each other)"
+    marqueur_pale: "Very pale grey marker, less accurate recentring"
+    lecture_visuelle: "No recentring possible, value read on the grid"
+  note_gene_copies: "texte_copies_de_genes.csv: copies of the 16S rRNA gene per mL of pulp (qPCR), values quoted in the text (section 3.3), not read on a figure. Acidified water: 2.3e5 at day 14, 5.7e5 at day 24. 0Km tests: 2.0e7 and 3.0e7 at day 14, 'stable until the end', attributed in the order of the text (original ore, then autoclaved ore) although the text does not state it. N55 of the comparison (Fig. 9 and 10): 3.4e7 at day 14, attributed from the context. Uncertainty taken for the calibration: 0.3 on log10 (assumed)."
+  note_figS2: "Fig. S2 of the supplementary material (Hubau et al. 2020, Appendix A): biomass in cells/mL (microscopic count on a Thoma cell, in the liquid), biotic tests of Fig. 3 (KCC 42 °C, TW48 48 °C, N55 55 °C, 60 L/h), 9 points from 0 to 14 days. Checked visually. Unit different from the gene copies per mL of pulp of the text (qPCR): they cannot be converted."
+  note_fig9_correction: "Point H_abiotique_0Km_solide_sterilise first read at t = 99.99 d (25.5 mmol): checked on the figure, it is t = 0. Corrected on 23 November 2026."
+  note_fig10A: "After day 15 the four series are merged (status superpose, uncertainty about ±1.5 %). Dates aligned on those of the Co series of the same experiment (Fig. 10C)."
+  note_fig3_H_KCC: "Acid curve of KCC (Fig. 3), read again on 29 November 2026: the point read at 0 (t = -0.02 d) is a marker at the origin of the axes, probably the common start of the three series before the solid is added; the first point proper to KCC is hidden in the cluster of the three series near 0.45 to 0.5 mol/kg (status attribution_incertaine). Start taken for the modelling: 0.47 mol/kg; 0 as a sensitivity. The file keeps the value read."
+  note_values_14d: "fig5_fig7_valeurs_14j.csv: values of the bars already read in fig5_rendements_avant_inoculation_et_14j.csv (yield of S0 after 14 days) and fig7_fig11_retraits_et_rendements.csv (removal of K from the liquid phase), copied in the format of the series (one value per test, at day 14) to be used as observations. Uncertainties set in the configurations: 5 points on the K removed; 11 points on the S0 oxidised (13 % of relative uncertainty on the S0 of table 1, applied to the initial and final S0)."
+  check_against_text: "Yields at 14 days consistent with the text of the article (Ni ~90 %, Zn ~85 %, Co ~75 %, Cu 40/47/50 %, S0 45 %, S2- 80 %, Fe ~2000 mg/L)."
+
+not_extracted:
+  fig10B_Ni_Zn: "Not extracted. 8 merged series, markers of 4 px, not readable reliably."
+  fig8: "Genetic fingerprints (DGGE), no quantitative data."
+  fig4C_day0: "At day 0 the 3 points of Fe are read but only N55 is attributed with certainty."
+
+assumptions_for_modelling:
+  - "Reference electrode: values already converted to SHE by the authors (axis 'Eh vs SHE')."
+  - "Volumes sampled and exact dates of the acid additions not published; the acid brought is rebuilt from Fig. 6 and from the consumption of H+ (Fig. 3)."
+  - "Particle size: only d80 = 235 µm is given in the article."
+
+# Block read by the code: standard uncertainty of each point for the calibration.
+# sigma = max(minimum, pixels[status] * resolution). The pixels follow the entry
+# "uncertainty" above; the resolutions, the entry "resolution_per_pixel".
+# Eh: minimum of 10 mV (potential reference and thermal correction not confirmed).
+observation_uncertainty:
+  pixels: {default: 2, ok: 2, superpose: 2, attribution_incertaine: 2, marqueur_pale: 4, lecture_visuelle: 4}
+  series:
+    Eh_abiotique: {resolution: 1.3, minimum: 10.0}        # mV
+    H_abiotique: {resolution: 2.2}                        # mmol H+
+    Co_rendement_abiotique: {resolution: 0.45}            # % Co
+    Fe_abiotique: {resolution: 11.6}                      # mg/L Fe
+    Eh_N55_biotique: {resolution: 1.3, minimum: 10.0}
+    H_N55_biotique: {resolution: 2.2}
+    Co_rendement_biotique: {resolution: 0.45}
+    Fe_biotique: {resolution: 11.6}
+    Eh_N55_55C: {resolution: 0.76, minimum: 10.0}         # Fig. 3, mV
+    H_N55_55C: {resolution: 0.0076}                       # Fig. 3, mol H+ per kg of solid
+    Co_N55_55C: {resolution: 0.12}                        # Fig. 4B, mg/L Co
+    Fe_N55_55C: {resolution: 11.7}                        # Fig. 4C, mg/L Fe
+    Eh_KCC_42C: {resolution: 0.76, minimum: 10.0}         # same figures as the N55 of Fig. 3
+    H_KCC_42C: {resolution: 0.0076}
+    Co_KCC_42C: {resolution: 0.12}
+    Fe_KCC_42C: {resolution: 11.7}
+    Eh_TW48_48C: {resolution: 0.76, minimum: 10.0}
+    H_TW48_48C: {resolution: 0.0076}
+    Co_TW48_48C: {resolution: 0.12}
+    Fe_TW48_48C: {resolution: 11.7}
+# Elemental sulfur formed during the test in acidified water: computed, not read.
+# Yield of S0 of Fig. 11 (-20.3 %, that is a rise of 20.3 %) x initial S0 of table 1
+# (8 330 mg/kg) x mass of ore taken (0.21374 kg) / 32.066 g/mol = 11.27 mmol (file
+# fig11_S0_forme_eau_acidifiee.csv). Uncertainty: table 1 gives 13 % of relative
+# uncertainty on the S0; applied to the initial and final S0, it is about 10 mmol on the
+# difference, far above the reading error (0.3 point).

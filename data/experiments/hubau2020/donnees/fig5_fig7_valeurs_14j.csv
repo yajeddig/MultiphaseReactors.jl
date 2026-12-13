@@ -1,0 +1,7 @@
+serie,t_jour,valeur,unite,statut
+K_retire_KCC_42C,14.0,70.4,pct,ok
+K_retire_TW48_48C,14.0,95.0,pct,ok
+K_retire_N55_55C,14.0,97.4,pct,ok
+S0_oxyde_KCC_42C,14.0,41.0,pct,ok
+S0_oxyde_TW48_48C,14.0,45.0,pct,ok
+S0_oxyde_N55_55C,14.0,45.6,pct,ok

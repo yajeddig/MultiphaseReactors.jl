@@ -1,0 +1,38 @@
+# Example 3, variant J with an oxidation of ferrous iron catalysed by dissolved copper
+# instead of a biological term, order 0.28 in copper: see config_J.yaml.
+extends: config_J.yaml
+
+# Oxidation of ferrous iron by oxygen catalysed by dissolved copper, added to the
+# uncatalysed law: r = k [Fe(II)] [Cu]^n.
+# n = 0.28 is the order reported for Mathews and Robins (1972) at 50 degC, pH 1.45 and 1 to
+# 10 mmol/L of copper, AS CITED IN Wermink et al. (2019): the article was not read and its
+# constant was not found. The constant is calibrated without
+# prior.
+# Limits: the law has no order in oxygen and no inhibition by ferric iron (Wermink et al.,
+# 2019, report a negative apparent order in ferric iron at high copper): it is an upper
+# bound. The copper of this test, 1.0 to 1.65 mmol/kg, is a hundred times above the range
+# of Huffman and Davidson and 10 to 300 times below that of Wermink et al. (16 to
+# 500 mmol/L, 50 to 90 degC): the simulation warns about it at each run.
+#
+# Copper is not a component of the model: its concentration is imposed from the yield
+# measured in this test (Hubau et al., 2020, Fig. 10A), times the copper of the ore
+# (1 370 mg/kg, table 1) and the mass of ore, over the mass of liquid.
+reactions:
+  - name: oxidation catalysed by copper
+    stoichiometry: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+    open: true                # the oxygen comes from the gas
+    law:
+      type: generic
+      k_ref: 1.0              # (kg/mol)^0.28 per day
+      nominal: [{components: [Fe+2], order: 1}]
+      imposed:
+        - name: Cu
+          order: 0.28
+          domain: [1.0e-3, 1.0e-2]    # mol/kg, Mathews and Robins (1972), as quoted
+          profile:
+            times: [0.08, 0.96, 1.81, 2.88, 3.97, 6.88, 7.66, 8.64, 9.68, 10.67, 13.78, 14.95, 15.92, 16.77, 17.92, 20.92, 21.78, 22.79, 23.7]
+            values: [4.4556e-04, 1.0133e-03, 1.1402e-03, 1.3103e-03, 1.4013e-03, 1.4876e-03, 1.4948e-03, 1.5235e-03, 1.5091e-03, 1.5355e-03, 1.5259e-03, 1.6265e-03, 1.6121e-03, 1.6601e-03, 1.6601e-03, 1.6481e-03, 1.6433e-03, 1.6217e-03, 1.6481e-03]
+
+calibration:
+  parameters:
+    - {name: copper, path: reactions/oxidation catalysed by copper/law/k_ref, bounds: [1.0e-3, 1.0e+3], scale: log}

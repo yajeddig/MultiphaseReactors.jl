@@ -1,0 +1,10 @@
+# Example 4, step B: see config_B.yaml. Form of the biomass: constant from the start at
+# the gene copy number measured at day 24 (5.7e5 copies/mL of pulp, times 2000 mL), the
+# largest biomass that the measurements allow.
+extends: config_B.yaml
+
+biology:
+  biomass:
+    profile:
+      times: [0.0, 24.0]
+      values: [1.14e+09, 1.14e+09]

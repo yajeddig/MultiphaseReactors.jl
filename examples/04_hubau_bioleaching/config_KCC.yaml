@@ -1,0 +1,51 @@
+# Example 4, step 4: bioleaching test with the consortium BRGM-KCC at 42 degC, medium 0Km,
+# 60 L/h of air, 14 days (Hubau et al., 2020, Fig. 3 and 4). See config_T.yaml and README.md.
+extends: config_T.yaml
+
+temperature: 315.15          # K
+
+reactions:
+  # Humid air at 42 degC: vapour pressure of water 8.2 kPa, pO2 = 0.2095 (1 - 0.0809) =
+  # 0.1925 atm, for 0.1769 atm at 55 degC: the constant of config_55.yaml (1.62 at
+  # 328.15 K, acidity factor 5.0) times 1.088.
+  - name: oxidation by oxygen
+    law: {k_ref: 1.763}
+
+biology:
+  biomass: {initial: 9.7530e+11}   # 5.07e8 cells/mL counted at the start (Fig. S2); not calibrated
+
+observations:
+  series:
+    - {name: Eh, file: fig3_Eh_consommation_H.csv, series: Eh_KCC_42C}
+    # Acid in mol of H+ per kg of ore (0.21374 kg). The point read at 0 is a marker at the
+    # origin of the axes; the first point of this test is hidden in the cluster of the three
+    # tests, at 0.45 to 0.5 mol/kg: the curve starts at 0.47 (0 in config_KCC_origin.yaml).
+    - name: H
+      file: fig3_Eh_consommation_H.csv
+      series: H_KCC_42C
+      operator: {scale: 9.357163, offset: 0.47}
+    - name: Co                # mg/L, one litre of solution taken as one kg of water
+      file: fig4B_Cu_Co.csv
+      series: Co_KCC_42C
+      operator: {type: total_concentration, components: [Co+2], per: water, scale: 58933.2}
+    - {name: Fe, file: fig4C_Fe.csv, series: Fe_KCC_42C}
+    - {name: S0, remove: true}
+    # Measured once, after 14 days. Potassium removed from the liquid, in percent of the
+    # 8.55524 mmol/kg of the medium (Fig. 7); elemental sulfur of the ore oxidised, in
+    # percent (Fig. 5, on the residue). Uncertainties fixed: 5 points; 11 points (13 % on
+    # each analysis of the elemental sulfur, table 1).
+    - name: K_removed
+      file: fig5_fig7_valeurs_14j.csv
+      series: K_retire_KCC_42C
+      operator: {type: total_concentration, components: [K+], per: water, scale: -11688.74, offset: 100.0}
+      uncertainty: 5.0
+    - name: S0_oxidised
+      file: fig5_fig7_valeurs_14j.csv
+      series: S0_oxyde_KCC_42C
+      operator: {type: solid_conversion, solid: S(alpha), scale: 100.0}
+      uncertainty: 11.0
+    - name: cells             # cells per mL of liquid, in log10 (Thoma chamber, Fig. S2)
+      file: figS2_biomasse_cellules.csv
+      series: biomasse_KCC_42C
+      operator: {type: biomass, scale: 5.198424e-4, log10: true}
+      uncertainty: 0.3

@@ -1,0 +1,34 @@
+# Example 4: bioleaching test with the consortium N55 in the medium 0Km, 55 degC, 60 L/h of
+# air, 14 days (Hubau et al., 2020, Fig. 3 and 4; third subculture). The only test whose
+# biomass is followed over time: cells counted in the liquid (Fig. S2). See config_55.yaml
+# and README.md.
+extends: config_55.yaml
+
+# Biomass counted in cells per mL of liquid (1923.66 mL: 2 L of pulp less the volume of
+# the ore). The growth rate and the half-saturation are those of the tests counted in gene
+# copies; the activity and the rate on the sulfur are per cell.
+biology:
+  activity: 3.0e-14           # mol Fe(II)/cell/day; calibrated
+  biomass: {initial: 8.9643e+11}  # 4.66e8 cells/mL counted at the start (Fig. S2); not calibrated
+  solid_oxidation:
+    - name: sulfur oxidation
+      rate: 3.0e-16           # mol of sulfur per cell and per day; calibrated
+
+observations:
+  series:
+    - {name: Eh, file: fig3_Eh_consommation_H.csv, series: Eh_N55_55C}
+    - name: H                 # mol of H+ per kg of ore (0.21374 kg): 0.48 at the first point
+      file: fig3_Eh_consommation_H.csv
+      series: H_N55_55C
+      operator: {scale: 9.357163, offset: 0.48}
+    - name: Co                # mg/L, one litre of solution taken as one kg of water
+      file: fig4B_Cu_Co.csv
+      series: Co_N55_55C
+      operator: {type: total_concentration, components: [Co+2], per: water, scale: 58933.2}
+    - {name: Fe, file: fig4C_Fe.csv, series: Fe_N55_55C}
+    - {name: S0, remove: true}
+    - name: cells             # cells per mL of liquid, in log10 (Thoma chamber, Fig. S2)
+      file: figS2_biomasse_cellules.csv
+      series: biomasse_N55_55C
+      operator: {type: biomass, scale: 5.198424e-4, log10: true}
+      uncertainty: 0.3

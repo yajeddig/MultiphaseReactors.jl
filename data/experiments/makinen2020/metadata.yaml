@@ -1,0 +1,67 @@
+source:
+  reference: "Mäkinen J., Salo M., Khoshkhoo M., Sundkvist J.-E., Kinnunen P. (2020). Bioleaching of cobalt from sulfide mining tailings; a mini-pilot study. Hydrometallurgy 196, 105418."
+  doi: "10.1016/j.hydromet.2020.105418"
+  article_licence: "CC BY 4.0"
+  licence_note: "Free reuse with citation. The digitized values are not covered by the licence of the package; see the NOTICE file of this directory."
+
+system:
+  solid: "Sulfide flotation tailings: pyrite 67.5 %, pyrrhotite 5.6 %, sphalerite 4.9 %, Co-pentlandite 0.7 %, calcite 1.2 % (table1_mineralogie.csv). Co 1.17 %, mostly in the lattice of the pyrite (1 to 3 % of Co in some grains)."
+  particle_size: "d80 < 13 µm (ground)"
+  culture: "Mixed culture enriched from acid mine waters: Acidithiobacillus spp., Leptospirillum ferrooxidans, Ferroplasma, Cuniculiplasma, Marinobacter, Nitrosotenius. Adapted up to 75 g/L."
+  medium: "table3_milieu_nutritif.csv"
+  temperature: "34 °C (flasks), 30 °C (reactors and mini-pilot)"
+
+tests:
+  fig1_flacons:
+    conditions: "Flasks of 250 mL, 150 rpm, 34 °C, 90 mL of medium + 10 mL of inoculum + 5 g of tailings (50 g/L)"
+    series:
+      CC_controle_chimique: "No inoculum (100 mL of medium), free pH"
+      BL_pH_libre: "Inoculated, free pH"
+      BL_pH_2.0: "Inoculated, pH adjusted to 2.0 with H2SO4 at 95 % during the first 8 hours"
+      BL_pH_1.6: "Inoculated, pH adjusted to 1.6 during the first 8 hours"
+  fig2_fig3_reacteurs_batch:
+    conditions: "Jacketed reactors of 1 L, 30 °C, 300 rpm, air at 1 L/min. 900 mL of medium + 100 mL of inoculum + 40 g of FeSO4.7H2O, oxidised up to an Eh of +885 mV, then 50 or 100 g of tailings added."
+    regulation: "pH held between 1.5 and 2.0 with H2SO4 at 95 % or NaOH 10 M"
+    consumptions: "Acid (g of H2SO4 at 95 % per kg): 316 (50 g/L) and 86 (100 g/L). Base (g of NaOH at 50 % per kg): 439 (50 g/L) and 447 (100 g/L)."
+    iron: "Dissolved Fe from 8 g/L at the start to 21 g/L (50 g/L) and 23 g/L (100 g/L) at the end of the test"
+  fig4_mini_pilote:
+    conditions: "Titanium reactor of 10 L, baffles, 300 rpm, air at 5 L/min, 30 °C, 100 g/L. Start-up: 9 L of medium + 1 L of inoculum + 453 g of FeSO4.7H2O up to +875 mV, then tailings added in doses of 250 g."
+    continuous_phase: "Days 0 to 7: continuous, residence time of 79 h, Eh stable at +810 mV, pH 1.5. Acid: 8 g of H2SO4 at 95 % per kg."
+    batch_phase: "Days 7 to 14: batch (pump stopped), 171 h, NaOH: 214 g of NaOH at 50 % per kg to hold pH 1.5. Eh rises up to +875 mV."
+    note_iron: "The iron curve has no markers; values read at the sampling dates (status trait_sans_marqueur)."
+
+measurements:
+  Eh: "Ag/AgCl electrode, 3 M KCl; Eh (SHE) = reading + 210 mV (conversion made by the authors)."
+  pH: "Calibration at 1.68 / 4.01 / 7.00"
+  Fe2_Fe3: "Not measured separately."
+  metals: "ICP-MS/OES (Eurofins Labtium)"
+
+digitization:
+  method: "Raster figures at 300 dpi. Visual reading on a gridded enlargement, then automatic recentring on the centre of the marker. Each figure checked by drawing the points over it (these overlays reproduce the figures and are not distributed)."
+  resolution_per_pixel:
+    fig1: "0.007 pH unit; 0.9 mV; 0.24 % of yield"
+    fig2: "0.006 pH unit; 0.8 mV"
+    fig3: "0.19 % of yield"
+    fig4: "0.20 % of yield"
+  uncertainty: "±2 pixels on the recentred points, that is less than 1 % of full scale."
+  # The names of the statuses are those of the column `statut` of the CSV files.
+  statuses:
+    ok: "Point recentred on a marker"
+    trait_sans_marqueur: "Visual reading on the curve, without recentring (±3 pixels)"
+    texte: "Value quoted in the text of the article, not read on a figure"
+  error_bars: "Some points of Fig. 1 carry error bars (duplicates); only the mean is extracted."
+
+final_values:
+  file: "texte_valeurs_finales.csv: values quoted in the text for the 1 L reactors (already in the entry `tests`), copied in the format of the series to be used as observations. Dates: start and end of each test (14 days at 50 g/L, 20 days at 100 g/L)."
+  iron: "Dissolved Fe, g/L, rounded to the g/L in the text. Date of the final sample and volume correction not published. Uncertainty proposed for the modelling: 10 % relative."
+  acid_base: "Total consumptions per kg of tailings: g of H2SO4 at 95 % and g of NaOH at 50 %. That is, per litre: 0.153 mol of H2SO4 (50 g/L) and 0.083 mol (100 g/L); 0.274 mol of NaOH (50 g/L) and 0.559 mol (100 g/L). The article does not say whether the acid consumed during the pre-oxidation of the FeSO4 (0.144 mol of Fe(II), that is 0.072 mol of H2SO4) is counted. Uncertainty proposed for the base: 10 % relative."
+
+reconciliation:
+  file: "mineralogy.yaml: mineralogy of table 1 reconciled with the analysis of table 2 by reconcile_mineralogy (uncertainties not published, assumed: 30 % on the masses, 5 % on the analysis, floor of 5 % on the compositions)."
+  result: "Pyrite 694.6 g/kg (675 given), pyrrhotite 54.7 (56), sphalerite 65.0 (49: the zinc analysed, 44.6 g/kg, exceeds by 36 % that of the sphalerite given), calcite 14.5 (12), dolomite 8.6 (7), tremolite 32.1 (20). The copper does not close: the chalcopyrite given holds less than a tenth of it; the rest is put in a free copper sulfide (5.6 g/kg as CuS, assumed). Co, Ni, Si, Al, K, Na are not equations (see the header of mineralogy.yaml)."
+  limits: "6.7 % of unclassified matter without a composition; the sum of the reconciled masses and of that share is 1 042 g/kg. Composition of the oxidised iron sulfide (2.5 %) not published. Only the total sulfur is analysed."
+
+assumptions_for_modelling:
+  - "Particle size distribution: only the d80 is known; assume a Rosin-Rammler law."
+  - "Exact dates and volumes of the additions of acid and base not published; only the totals are given."
+  - "No monitoring of the sulfate nor of the cations K, Na, NH4."

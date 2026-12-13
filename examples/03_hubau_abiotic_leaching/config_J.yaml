@@ -1,0 +1,44 @@
+# Example 3, variant J (reference): the jarosite of the ore grows and is the sink of
+# ferric iron; potassium comes from the dissolution of the potassium silicates. No
+# goethite and no new jarosite phase. See config.yaml.
+extends: config.yaml
+
+components: [H2O, H+, SO4-2, Fe+2, Fe+3, K+, Mg+2, Co+2, Ca+2, Al+3, H4SiO4]
+
+solids:
+  - {name: Goethite, remove: true}
+  - {name: New jarosite, remove: true}
+  - {name: New jarosite (K), remove: true}
+  - {name: New jarosite (H3O), remove: true}
+  - {name: New jarosite (Na), remove: true}
+  - name: Ore jarosite
+    precipitation: {k: 1.0e-2}          # mol/kg/day, calibrated
+  # Potassium silicates, acid mechanism of Palandri and Kharaka (2004, USGS OFR 2004-1068):
+  # log k (mol/m2/s, 25 degC, pH 0), activation energy and order in H+. Geometric surface
+  # of spheres of 235 micrometres. No free parameter.
+  - name: Microcline            # K-feldspar, 14.79 % of the ore; table 15: -10.06, 51.7 kJ/mol, 0.500
+    initial: {amount: 0.113578}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution: {law: tst, k_ref: 7.52513e-06, Ea: 51700.0, T_ref: 298.15, orders: {H+: 0.5}, dissolution_only: true}
+  - name: Phlogopite            # biotite, 0.97 % of the ore; table 28: -9.84, 22.0 kJ/mol, 0.525
+    initial: {amount: 0.0049688}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution: {law: tst, k_ref: 1.24886e-05, Ea: 22000.0, T_ref: 298.15, orders: {H+: 0.525}, dissolution_only: true}
+
+  # Iron oxides and carbonates of the ore, taken as goethite: they dissolve with the
+  # constant of Palandri and Kharaka (neutral mechanism, per unit of geometric surface) as
+  # long as the solution is undersaturated, and do not grow: they are not a sink of ferric
+  # iron in this variant.
+  - name: Iron oxides
+    mineral: Goethite
+    initial: {amount: 0.064710}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution: {law: tst, k_ref: 9.920e-4, Ea: 86500.0, T_ref: 298.15, dissolution_only: true}
+
+logk_overrides:
+  - {species: Jarosite(Na), remove: true}
+
+calibration:
+  parameters:
+    - {name: goethite, remove: true}
+    - {name: jarosite, path: solids/Ore jarosite/precipitation/k, bounds: [1.0e-5, 1.0], scale: log}

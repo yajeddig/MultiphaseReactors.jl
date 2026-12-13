@@ -1,0 +1,18 @@
+# Example 4, step B (decisive test): the test in acidified water of example 3 (Hubau et
+# al., 2020, Fig. 9 to 11), with its reconciled masses and its other carriers of cobalt,
+# and the biology of the tests of step A. decisive.jl sets the activity per gene copy
+# (`biology/mu_max`, the yield being one) and the half-saturation (`biology/Ks`) to the
+# values calibrated at step A (calibration/fit_55.toml); the other parameters of example 3
+# are calibrated again. The biomass is imposed, so the growth rate of step A plays no part.
+#
+# Form of the biomass: the exponential through the two gene copy numbers measured in this
+# test (2.3e5 copies/mL of pulp at day 14, 5.7e5 at day 24), that of example 3. See README.md.
+extends: ../03_hubau_abiotic_leaching/config_G_bio_carriers_reconciled.yaml
+
+# Schwertmannite of Thermoddem (Fe8O8(OH)6SO4:8H2O, log K = 8.98 at all temperatures),
+# without reaction: it is followed for its saturation index (decisive.jl report).
+solids:
+  - name: Schwertmannite
+
+biology:
+  Ks: 1.0e-4                # mol/kg; replaced by the half-saturation of step A

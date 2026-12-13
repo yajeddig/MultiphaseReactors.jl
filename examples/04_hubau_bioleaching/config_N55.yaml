@@ -1,0 +1,24 @@
+# Example 4: test inoculated with the consortium N55 in the medium 0Km, 55 degC, 120 L/h of
+# air, 21 days: the biotic test compared with the tests without inoculum (Hubau et al.,
+# 2020, Fig. 9 and 10). The inoculum (200 mL of pulp of the previous test) brings the
+# ferric iron that the tests without inoculum receive as a solution. See config_55.yaml
+# and README.md.
+extends: config_55.yaml
+
+biology:
+  biomass: {initial: 1.0e+8}  # copies in the reactor; calibrated
+
+observations:
+  series:
+    - {name: Eh, series: Eh_N55_biotique}
+    - name: H                 # mmol of H+: 59.9 at the first point, then the acid of the regulation
+      series: H_N55_biotique
+      operator: {offset: 59.9}
+    - {name: Co, series: Co_rendement_biotique}
+    - {name: Fe, series: Fe_biotique}
+    - {name: S0, remove: true}
+    - name: copies            # gene copies per mL of pulp (2000 mL), in log10; quoted in the text
+      file: texte_copies_de_genes.csv
+      series: copies_N55_biotique
+      operator: {type: biomass, scale: 5.0e-4, log10: true}
+      uncertainty: 0.3

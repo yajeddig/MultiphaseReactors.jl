@@ -1,0 +1,53 @@
+# Mineralogy of the Sotkamo secondary ore (Hubau et al. 2020), to be reconciled with its
+# chemical analysis by `reconcile_mineralogy`. Contents in g per kg of ore.
+#
+# - `prior`: QEMSCAN apportionment of table 2 (wt% times 10). Its uncertainty is not
+#   published: 30 % relative is ASSUMED.
+# - `analysis`: table 1, with its relative uncertainties, to which a floor of 5 % relative
+#   is added for the compositions (ASSUMED): the minerals do not have exactly the
+#   compositions below. Co, Ni, Zn and Cu are not equations: part of them is in soluble
+#   salts that the QEMSCAN does not report, and the cobalt of the pyrite is only known as a
+#   range (0.09 to 1.27 %).
+# - Compositions: ideal formulas, except
+#     * the altered iron sulfides (FeS-alt): mean of 10 microprobe grains of table S1
+#       (grain 6, an altered pentlandite, left out): Fe 44.4 %, S 2.94 %. Their sulfur is
+#       counted as sulfate (oxyhydroxysulfates);
+#     * the iron oxides and carbonates (Fe-Ox/CO3): mean of 6 grains of table S1: Fe
+#       49.5 %, S 0.81 %, counted as sulfate (ASSUMED);
+#     * the plagioclase, taken as An60 (ASSUMED): the sodium then checks its mass;
+#     * biotite as phlogopite and chlorite as clinochlore (iron-free end members, ASSUMED).
+# - The last two minerals have no prior: phases that the QEMSCAN does not report, whose
+#   masses the analysis alone sets. The elemental sulfur of table 1 has no host in the
+#   QEMSCAN, and the sulfide sulfur of the listed sulfides falls short of table 1: the
+#   rest is put in an iron sulfide, FeS (`exclude` them to reconcile the QEMSCAN alone).
+database: ../../thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+prior_relative_sd: 0.3
+composition_relative_sd: 0.05
+analysis:
+  Fe: {value: 75.3, sd_relative: 0.005}
+  S_sulfate: {value: 21.5, sd_relative: 0.13}
+  S_sulfide: {value: 26.1, sd_relative: 0.14}
+  S_elemental: {value: 8.33, sd_relative: 0.13}
+  K: {value: 26.2, sd_relative: 0.002}
+  Ca: {value: 21.1, sd_relative: 0.005}
+  Mg: {value: 18.9, sd_relative: 0.003}
+  Na: {value: 2.94, sd_relative: 0.048}
+minerals:
+  - {name: Pyrite, prior: 24.5, formula: {Fe: 1, S: 2}, rename: {S: S_sulfide}}
+  - {name: Pyrrhotite, prior: 3.0, formula: {Fe: 7, S: 8}, rename: {S: S_sulfide}}
+  - {name: Altered iron sulfides, prior: 119.7, composition: {Fe: 0.444, S_sulfate: 0.0294}}
+  - {name: Jarosite, prior: 112.1, formula: {K: 1, Fe: 3, S: 2, O: 14, H: 6}, rename: {S: S_sulfate}}
+  - {name: Sphalerite, prior: 2.0, formula: {Zn: 1, S: 1}, rename: {S: S_sulfide}}
+  - {name: Chalcopyrite, prior: 1.7, formula: {Cu: 1, Fe: 1, S: 2}, rename: {S: S_sulfide}}
+  - {name: Pentlandite, prior: 0.1, formula: {Fe: 4.5, Ni: 4.5, S: 8}, rename: {S: S_sulfide}}
+  - {name: Violarite, prior: 0.6, formula: {Fe: 1, Ni: 2, S: 4}, rename: {S: S_sulfide}}
+  - {name: Gypsum, prior: 27.0, formula: {Ca: 1, S: 1, O: 6, H: 4}, rename: {S: S_sulfate}}
+  - {name: Iron oxides and carbonates, prior: 26.9, composition: {Fe: 0.495, S_sulfate: 0.0081}}
+  - {name: Biotite, prior: 9.7, formula: {K: 1, Mg: 3, Al: 1, Si: 3, O: 12, H: 2}}
+  - {name: Chlorite, prior: 27.2, formula: {Mg: 5, Al: 2, Si: 3, O: 18, H: 8}}
+  - {name: Tremolite, prior: 40.3, formula: {Ca: 2, Mg: 5, Si: 8, O: 24, H: 2}}
+  - {name: Quartz, prior: 247.2, formula: {Si: 1, O: 2}}
+  - {name: K-feldspar, prior: 147.9, formula: {K: 1, Al: 1, Si: 3, O: 8}}
+  - {name: Plagioclase, prior: 82.7, formula: {Na: 0.4, Ca: 0.6, Al: 1.6, Si: 2.4, O: 8}}
+  - {name: Elemental sulfur, formula: {S: 1}, rename: {S: S_elemental}}
+  - {name: Unreported iron sulfide, formula: {Fe: 1, S: 1}, rename: {S: S_sulfide}}

@@ -1,0 +1,37 @@
+# Example 4, last tests on the test in acidified water (see README.md), test T1: a sink
+# of ferric iron limited by a solubility. Base: config_B_cu.yaml (biology of step A and
+# oxidation catalysed by copper), exponential biomass.
+#
+# The goethite no longer grows: the iron oxides of the ore stay as they are. The sink is
+# a schwertmannite, Fe8O8(OH)6SO4:8H2O, that precipitates above its saturation and
+# dissolves again below it:
+#     r = k W (Omega^(1/9) - 1),   Omega = IAP / K,
+# nine ions per formula (eight Fe+3 and one SO4-2), so that the rate is close to first
+# order in the distance of the ferric iron to its saturation. Its constant is an
+# effective one, calibrated: prior centred on the value of Thermoddem (8.98, without
+# enthalpy: the same at all temperatures), with a standard deviation of 2 units on the
+# formula with eight iron atoms. The rate constant is calibrated.
+extends: config_B_cu.yaml
+
+solids:
+  - name: Goethite
+    precipitation: null
+  - name: Schwertmannite
+    precipitation: {law: nucleation, k: 1.0e-3, ions: 9}      # mol of formula per kg of water and per day
+
+logk_overrides:
+  - species: Schwertmannite
+    reaction: "Schwertmannite + 22 H+ = 8 Fe+3 + SO4-2 + 22 H2O"
+    log_k: 8.98235
+    mode: value
+    source: "Thermoddem (constant at all temperatures); effective value calibrated"
+
+calibration:
+  parameters:
+    - {name: goethite, remove: true}
+    - {name: schwertmannite, path: solids/Schwertmannite/precipitation/k, bounds: [1.0e-6, 1.0], scale: log}
+    - name: schwertmannite_constant
+      path: logk_overrides/Schwertmannite/log_k
+      bounds: [-15.0, 20.0]
+      scale: linear
+      prior: {center: 8.98235, sd: 2.0}

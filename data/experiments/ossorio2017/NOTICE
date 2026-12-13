@@ -1,0 +1,40 @@
+Data transcribed and digitized from Ossorio et al. (2017)
+=========================================================
+
+Source
+------
+
+    Ossorio M., Stawski T., Rodríguez-Blanco J., Sleutel M., García-Ruiz J.,
+    Benning L., Van Driessche A. (2017). Physicochemical and additive controls on
+    the multistep precipitation pathway of gypsum. Minerals 7(8), 140.
+    https://doi.org/10.3390/min7080140
+
+Licence of the article: Creative Commons CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+Status of these files
+---------------------
+
+- These values are not covered by the licence of the package: neither the AGPL-3.0-only
+  licence of MultiphaseReactors.jl nor a commercial licence of it applies to them.
+- They are factual data (numerical values read in published tables and on a published
+  figure), not the text or the figures of the article. No figure of the article is
+  reproduced in this repository.
+- They are distributed free of charge, to test the simulator against published
+  measurements.
+- Any reuse must cite the article above.
+
+Withdrawal
+----------
+
+The files of this directory are withdrawn on request of a rights holder: open an issue
+on the repository or write to the address given in COMMERCIAL.md.
+
+Transcription and digitization
+------------------------------
+
+The induction times are transcribed from table 1 of the article and from tables S3 to S6
+of its supplementary material. The curves of crystallisation are digitized from figure 3
+of the article. What was read, how, with which precision, and what was derived from it
+are described in `metadata.yaml`. The transcription and the digitization are the work of
+the author of this repository; their errors are not those of the authors of the article.

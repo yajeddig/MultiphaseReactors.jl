@@ -1,0 +1,13 @@
+# Example 3, variant G_bio_corrected with no temperature dependence for FeHSO4+2: the
+# corrected constant at 25 degC, and an enthalpy of formation of zero instead of the
+# 75.3 kJ/mol that Thermoddem gives ("internal calculation"), which config_G_bio_corrected.yaml
+# keeps. The PHREEQC databases give no enthalpy for this complex.
+extends: config_G_bio_corrected.yaml
+
+logk_overrides:
+  - species: FeHSO4+2
+    reaction: "Fe+3 + SO4-2 + H+ = FeHSO4+2"
+    mode: value
+    log_k: 4.468
+    delta_h: 0.0
+    source: "phreeqc.dat and wateq4f.dat for the constant at 25 degC; no enthalpy"

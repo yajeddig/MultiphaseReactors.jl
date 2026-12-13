@@ -1,0 +1,10 @@
+# Example 6: gypsum at 50 mmol/L and 30 degC (Ossorio et al., 2017). The same file as the
+# condition at 50 mmol/L and 21 degC, with its temperature, its measured curve and the time of
+# the last point of that curve. See README.md.
+extends: config_50mM_21C.yaml
+
+temperature: 303.15          # K
+
+observations:
+  series:
+    - {name: alpha, series: alpha_50mM_30C, operator: {normalisation: 7500.0}}

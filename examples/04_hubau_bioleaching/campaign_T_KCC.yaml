@@ -1,0 +1,82 @@
+# Example 4, step 4, check of robustness: the test at 42 degC alone, the three activation
+# energies calibrated as in campaign_T_free.yaml, which holds the two tests. See README.md.
+#
+# The parameters shared by the tests at 55 degC keep the values calibrated at step A, at
+# T_ref = 328.15 K (config_T.yaml): they are not calibrated here, and their uncertainties
+# are not propagated. The activation energies of the pyrite and of the gangue are fixed.
+# What is calibrated: three activation energies shared by the tests, and for each test its
+# biology (another consortium) and its initial state.
+trials:
+  - {name: KCC, config: config_KCC.yaml, tspan: [0.0, 14.0], options: {reltol: 1.0e-4, maxiters: 3000}}
+
+# One uncertainty per measured quantity for the tests (same laboratory, same reactor, same
+# air flow); the cells have theirs. The potassium removed and the elemental sulfur
+# oxidised, one value per test after 14 days, keep their given uncertainties.
+weighting: estimated
+uncertainty_groups:
+  Eh: ["KCC: Eh"]
+  H: ["KCC: H"]
+  Co: ["KCC: Co"]
+  Fe: ["KCC: Fe"]
+  cells: ["KCC: cells"]
+  K_removed: ["KCC: K_removed"]
+  S0_oxidised: ["KCC: S0_oxidised"]
+
+parameters:
+  # Activation energies, J/mol, shared by the tests. Growth of the jarosite (jarosite of
+  # the ore and new phase): prior centred on 87 kJ/mol (Dutrizac, 2010; config_T.yaml),
+  # with a standard deviation of 20 kJ/mol. Sink of ferric iron (growth of the goethite)
+  # and acid pathway of the altered sulfides: if the likelihood profile of one of them is
+  # flat, it is fixed at 0 (README.md).
+  - name: jarosite_energy
+    value: 8.7e+4
+    bounds: [0.0, 1.5e+5]
+    scale: linear
+    prior: {center: 8.7e+4, sd: 2.0e+4}
+    targets:
+      - {path: solids/Ore jarosite/precipitation/Ea}
+      - {path: solids/New jarosite/precipitation/Ea}
+  - {name: sink_energy, value: 3.0e+4, bounds: [0.0, 1.0e+5], scale: linear, targets: [{path: solids/Goethite/precipitation/Ea}]}
+  - {name: acid_energy, value: 3.0e+4, bounds: [0.0, 1.0e+5], scale: linear, targets: [{path: solids/FeS-alt/dissolution/acid/Ea}]}
+  # Biology proper to each test (another consortium): growth rate, half-saturation within a
+  # decade of that of step A (2.1e-4 mol/kg), activity per cell, rate on the elemental
+  # sulfur, and a decay rate between 0 and 0.2 per day (the counts of Fig. S2 fall after
+  # day 8, by about 0.06 per day for KCC and 0.09 for TW48).
+  - {name: growth_rate, per_trial: [KCC], bounds: [0.05, 10.0], targets: [{path: biology/mu_max}]}                 # 1/day
+  - {name: half_saturation, per_trial: [KCC], bounds: [2.1e-5, 2.1e-3], targets: [{path: biology/Ks}]}              # mol/kg
+  - {name: activity_cell, per_trial: [KCC], bounds: [1.0e-16, 1.0e-11], targets: [{path: biology/activity}]}        # mol Fe(II)/cell/day
+  - {name: sulfur_rate_cell, per_trial: [KCC], bounds: [1.0e-19, 1.0e-12], targets: [{path: biology/solid_oxidation/sulfur oxidation/rate}]}   # mol S/cell/day
+  - {name: decay, per_trial: [KCC], bounds: [0.0, 0.2], scale: linear, targets: [{path: biology/decay}]}             # 1/day
+  # Initial state proper to each test. Soluble fractions of the cobalt and of the iron of
+  # the ore: prior centred on the yield before inoculation of the test (Fig. 5), with a
+  # relative standard deviation of 10 %. The pyrite holds the rest of the cobalt of the ore
+  # (175 mg/kg) after the soluble fraction, the altered sulfides (35.5 mg/kg, step A) and
+  # the fast carriers (9.637 mg/kg). The initial biomass is the count at t = 0 (file of
+  # each test).
+  - name: soluble_cobalt
+    per_trial: [KCC]
+    value: 0.25
+    bounds: [0.0, 0.5]
+    scale: linear
+    prior: {center: {KCC: 0.299}, sd_relative: 0.1}
+    targets:
+      - {path: solution/recipe/CoSO4, factor: 3.299404e-04}
+      - {path: solids/Pyrite/formula/Co, offset: 9.1923655e-03, factor: -1.238739e-02, minimum: 0.0}
+      - {path: solids/Pyrite/formula/Fe, offset: 0.9908076345, factor: 1.238739e-02}
+  - name: soluble_iron
+    per_trial: [KCC]
+    value: 0.09
+    bounds: [0.06, 0.5]
+    scale: linear
+    prior: {center: {KCC: 0.099}, sd_relative: 0.1}
+    targets:
+      - {path: solution/recipe/FeSO4, factor: 1.498141e-01}
+  # Part of the soluble iron that is ferric at the start, as in campaign_55.yaml.
+  - name: ferric_iron
+    per_trial: [KCC]
+    value: 0.01
+    bounds: [0.0, 0.059]
+    scale: linear
+    targets:
+      - {path: solution/recipe/Fe2(SO4)3, offset: 0.000930831, factor: 7.490705e-02}
+      - {path: solution/recipe/FeSO4, factor: -1.498141e-01, minimum: 0.0}

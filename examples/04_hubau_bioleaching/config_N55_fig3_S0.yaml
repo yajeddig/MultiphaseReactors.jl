@@ -1,0 +1,12 @@
+# Example 4, sensitivity of step A: the test with N55 of Fig. 3 with its elemental sulfur
+# oxidised after 14 days as an observation (Fig. 5, on the residue: 45.6 %; uncertainty
+# fixed at 11 points, 13 % on each analysis of the elemental sulfur, table 1). See README.md.
+extends: config_N55_fig3.yaml
+
+observations:
+  series:
+    - name: S0_oxidised
+      file: fig5_fig7_valeurs_14j.csv
+      series: S0_oxyde_N55_55C
+      operator: {type: solid_conversion, solid: S(alpha), scale: 100.0}
+      uncertainty: 11.0

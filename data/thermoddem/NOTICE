@@ -1,0 +1,42 @@
+Thermoddem thermodynamic database
+=================================
+
+File      : xml_thermoddem_lvl2_no-org_10jul26.xml
+Producer  : BRGM (Bureau de Recherches Geologiques et Minieres, French geological survey)
+Website   : https://thermoddem.brgm.fr
+Database  : Thermoddem V1.10 (origin tag "Thermoddem_MAJ2026"), code version 1.07_2.06
+Export    : XML export created on 2026-07-10, level 2, organic species excluded
+Content   : 1875 species entries (aqueous species, minerals, gases)
+SHA-256   : c6bcd7fbe2fc5d740e07b727311b888c0a80a279ec1fbbbdf600977ceb73b73b
+
+License
+-------
+The database is redistributed under the Licence Ouverte / Open Licence Etalab 2.0
+(https://www.etalab.gouv.fr/licence-ouverte-open-licence/). This license applies to the
+database file only. The source code of this repository is under AGPL-3.0-only.
+
+The file is redistributed unmodified.
+
+Citation
+--------
+Blanc P., Lassin A., Piantone P., Azaroual M., Jacquemet N., Fabbri A., Gaucher E.C.
+(2012). Thermoddem: A geochemical database focused on low temperature water/rock
+interactions and waste materials. Applied Geochemistry 27, 2107-2116.
+https://doi.org/10.1016/j.apgeochem.2012.06.002
+
+Source: Thermoddem, BRGM, https://thermoddem.brgm.fr
+
+PHREEQC database file
+=====================
+
+File      : phreeqc/ThermoddemV1.10_SansRedoxN.dat
+Producer  : BRGM, same source and same license (Licence Ouverte / Open Licence Etalab 2.0)
+Database  : Thermoddem V1.10 (origin tag "Thermoddem_MAJ2020"), PHREEQC format,
+            variant without the redox reactions of nitrogen
+Export    : 2020-12-15, converted by ThermoBridge 1.0.3.4
+SHA-256   : 77a3a19b8ae0fa742e03f9924b088c1af04bfbe4b9b31c0881a6aa890cfc2a5c
+
+The file is redistributed unmodified. It is older than the XML export above and some
+constants differ (see the verification page of the documentation). It is used as the
+model of the PHREEQC format and for its LLNL_AQUEOUS_MODEL_PARAMETERS block by
+tools/phreeqc/xml_to_phreeqc.py, which rebuilds a PHREEQC file from the XML export.

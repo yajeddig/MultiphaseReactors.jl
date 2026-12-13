@@ -1,0 +1,6 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+MultiphaseReactors = "0d959b21-4e35-4cd0-a7b4-65586fe5cb0c"
+
+[compat]
+Documenter = "1"

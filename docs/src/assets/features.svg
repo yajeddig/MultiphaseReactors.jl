@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" viewBox="0 0 1160 690" width="1160" height="690" font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
+<title>MultiphaseReactors.jl: features</title>
+<desc>Workflow of MultiphaseReactors.jl, from configuration to calibrated model, with implemented and planned features.</desc>
+<metadata><rdf:RDF><rdf:Description rdf:about=""><dc:creator>Younes AJEDDIG</dc:creator><dc:rights>AGPL-3.0-only</dc:rights></rdf:Description></rdf:RDF></metadata>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7b8794"/></marker></defs>
+<rect width="1160" height="690" rx="18" fill="#ffffff"/>
+<text x="32" y="44" font-size="22" font-weight="700" fill="#1f2933">Features</text>
+<text x="32" y="68" font-size="14" fill="#52606d">From a configuration file to a calibrated model, with built-in checks at each step</text>
+<rect x="32" y="100" width="344" height="310" rx="12" fill="#eef2fb" stroke="#1d4ed8" stroke-width="1.8"/>
+<circle cx="58" cy="127" r="13" fill="#1d4ed8"/>
+<text x="58" y="132" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="80" y="133" font-size="16" font-weight="700" fill="#1f2933">Inputs</text>
+<circle cx="54" cy="158" r="2.6" fill="#1d4ed8"/>
+<text x="64" y="162" font-size="13" fill="#1f2933">YAML configuration, variants by inheritance</text>
+<circle cx="54" cy="182" r="2.6" fill="#1d4ed8"/>
+<text x="64" y="186" font-size="13" fill="#1f2933">Thermoddem database (XML, Etalab 2.0)</text>
+<circle cx="54" cy="206" r="2.6" fill="#1d4ed8"/>
+<text x="64" y="210" font-size="13" fill="#1f2933">log K overrides and extra species, sourced</text>
+<circle cx="54" cy="230" r="2.6" fill="#1d4ed8"/>
+<text x="64" y="234" font-size="13" fill="#1f2933">Published data: CSV + metadata,</text>
+<circle cx="54" cy="254" r="2.6" fill="#1d4ed8"/>
+<text x="64" y="258" font-size="13" fill="#1f2933">with reading uncertainties</text>
+<rect x="416" y="100" width="344" height="310" rx="12" fill="#f1f8f3" stroke="#2f855a" stroke-width="1.8"/>
+<circle cx="442" cy="127" r="13" fill="#2f855a"/>
+<text x="442" y="132" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="464" y="133" font-size="16" font-weight="700" fill="#1f2933">Model building</text>
+<circle cx="438" cy="158" r="2.6" fill="#2f855a"/>
+<text x="448" y="162" font-size="13" fill="#1f2933">Components, species, log K(T)</text>
+<circle cx="438" cy="182" r="2.6" fill="#2f855a"/>
+<text x="448" y="186" font-size="13" fill="#1f2933">Activity models: ideal, Davies, B-dot</text>
+<circle cx="438" cy="206" r="2.6" fill="#2f855a"/>
+<text x="448" y="210" font-size="13" fill="#1f2933">Pure solids, ideal solid solutions</text>
+<circle cx="438" cy="230" r="2.6" fill="#2f855a"/>
+<text x="448" y="234" font-size="13" fill="#1f2933">Surface: mono-size or size distribution</text>
+<circle cx="438" cy="254" r="2.6" fill="#2f855a"/>
+<text x="448" y="258" font-size="13" fill="#1f2933">Rate laws: generic, TST, electrochemical</text>
+<circle cx="438" cy="278" r="2.6" fill="#2f855a"/>
+<text x="448" y="282" font-size="13" fill="#1f2933">Nucleation, induction; user laws by registry</text>
+<circle cx="438" cy="302" r="2.6" fill="#2f855a"/>
+<text x="448" y="306" font-size="13" fill="#1f2933">Parallel dissolution pathways per solid</text>
+<circle cx="438" cy="326" r="2.6" fill="#2f855a"/>
+<text x="448" y="330" font-size="13" fill="#1f2933">Biology: Monod-Pirt or imposed biomass</text>
+<circle cx="438" cy="350" r="2.6" fill="#2f855a"/>
+<text x="448" y="354" font-size="13" fill="#1f2933">Feeds, withdrawals, pH control, events</text>
+<circle cx="438" cy="374" r="2.6" fill="#2f855a"/>
+<text x="448" y="378" font-size="13" fill="#1f2933">Batch, fed-batch, continuous</text>
+<rect x="800" y="100" width="344" height="310" rx="12" fill="#f1f8f3" stroke="#2f855a" stroke-width="1.8"/>
+<circle cx="826" cy="127" r="13" fill="#2f855a"/>
+<text x="826" y="132" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="848" y="133" font-size="16" font-weight="700" fill="#1f2933">Simulation</text>
+<circle cx="822" cy="158" r="2.6" fill="#2f855a"/>
+<text x="832" y="162" font-size="13" fill="#1f2933">Index-1 DAE in mass-matrix form</text>
+<circle cx="822" cy="182" r="2.6" fill="#2f855a"/>
+<text x="832" y="186" font-size="13" fill="#1f2933">Rodas5P, automatic differentiation</text>
+<circle cx="822" cy="206" r="2.6" fill="#2f855a"/>
+<text x="832" y="210" font-size="13" fill="#1f2933">Re-speciation after each event</text>
+<circle cx="822" cy="230" r="2.6" fill="#2f855a"/>
+<text x="832" y="234" font-size="13" fill="#1f2933">Freezing of vanishing components</text>
+<circle cx="822" cy="254" r="2.6" fill="#2f855a"/>
+<text x="832" y="258" font-size="13" fill="#1f2933">State events: nucleation, depletion</text>
+<rect x="800" y="468" width="344" height="170" rx="12" fill="#f1f8f3" stroke="#2f855a" stroke-width="1.8"/>
+<circle cx="826" cy="495" r="13" fill="#2f855a"/>
+<text x="826" y="500" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="848" y="501" font-size="16" font-weight="700" fill="#1f2933">Results and checks</text>
+<circle cx="822" cy="526" r="2.6" fill="#2f855a"/>
+<text x="832" y="530" font-size="13" fill="#1f2933">Trajectories: pH, Eh, saturation indices</text>
+<circle cx="822" cy="550" r="2.6" fill="#2f855a"/>
+<text x="832" y="554" font-size="13" fill="#1f2933">Element and charge balances</text>
+<circle cx="822" cy="574" r="2.6" fill="#2f855a"/>
+<text x="832" y="578" font-size="13" fill="#1f2933">Activity model validity warnings</text>
+<circle cx="822" cy="598" r="2.6" fill="#2f855a"/>
+<text x="832" y="602" font-size="13" fill="#1f2933">Observation operators: totals, Nernst, Yue</text>
+<rect x="416" y="468" width="344" height="170" rx="12" fill="#f1f8f3" stroke="#2f855a" stroke-width="1.8"/>
+<circle cx="442" cy="495" r="13" fill="#2f855a"/>
+<text x="442" y="500" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="464" y="501" font-size="16" font-weight="700" fill="#1f2933">Calibration and analysis</text>
+<circle cx="438" cy="526" r="2.6" fill="#2f855a"/>
+<text x="448" y="530" font-size="13" fill="#1f2933">Weighted least squares, priors, multistart</text>
+<circle cx="438" cy="550" r="2.6" fill="#2f855a"/>
+<text x="448" y="554" font-size="13" fill="#1f2933">Model comparison: AIC, BIC</text>
+<circle cx="438" cy="574" r="2.6" fill="#2f855a"/>
+<text x="448" y="578" font-size="13" fill="#1f2933">Likelihood profiles, identifiability</text>
+<circle cx="438" cy="598" r="2.6" fill="#2f855a"/>
+<text x="448" y="602" font-size="13" fill="#1f2933">Global sensitivity: Morris, Sobol</text>
+<rect x="32" y="468" width="344" height="170" rx="12" fill="#f7f7f7" stroke="#7b8794" stroke-width="1.8" stroke-dasharray="6 5"/>
+<text x="50" y="501" font-size="16" font-weight="700" fill="#1f2933">Roadmap</text>
+<circle cx="54" cy="526" r="2.6" fill="#7b8794"/>
+<text x="64" y="530" font-size="13" fill="#52606d">Gas phase: kLa transfer, H₂S</text>
+<circle cx="54" cy="550" r="2.6" fill="#7b8794"/>
+<text x="64" y="554" font-size="13" fill="#52606d">External engines: PHREEQC, Reaktoro</text>
+<circle cx="54" cy="574" r="2.6" fill="#7b8794"/>
+<text x="64" y="578" font-size="13" fill="#52606d">Margules mixing, energy balance</text>
+<circle cx="54" cy="598" r="2.6" fill="#7b8794"/>
+<text x="64" y="602" font-size="13" fill="#52606d">Particle lots for continuous solid feed</text>
+<line x1="380" y1="255.0" x2="410" y2="255.0" stroke="#1f2933" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="764" y1="255.0" x2="794" y2="255.0" stroke="#1f2933" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="972.0" y1="414" x2="972.0" y2="462" stroke="#1f2933" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="796" y1="553.0" x2="766" y2="553.0" stroke="#1f2933" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M204.0,464 L204.0,439.0 L528.0,439.0 L528.0,416" fill="none" stroke="#7b8794" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#ag)"/>
+<rect x="32" y="654" width="22" height="14" rx="3" fill="#f1f8f3" stroke="#2f855a" stroke-width="1.5"/>
+<text x="62" y="666" font-size="13" fill="#52606d">implemented and tested</text>
+<rect x="232" y="654" width="22" height="14" rx="3" fill="#f7f7f7" stroke="#7b8794" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="262" y="666" font-size="13" fill="#52606d">planned</text>
+</svg>

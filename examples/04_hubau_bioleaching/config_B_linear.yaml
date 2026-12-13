@@ -1,0 +1,10 @@
+# Example 4, step B: see config_B.yaml. Form of the biomass: linear from zero at the start
+# to the two gene copy numbers measured (2.3e5 copies/mL of pulp at day 14, 5.7e5 at day
+# 24, times 2000 mL).
+extends: config_B.yaml
+
+biology:
+  biomass:
+    profile:
+      times: [0.0, 14.0, 24.0]
+      values: [0.0, 4.6e+08, 1.14e+09]

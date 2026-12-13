@@ -1,0 +1,9 @@
+serie,t_jour,valeur,unite,statut
+Fe_initial_SL_50gL,0.0,8.0,g/L,texte
+Fe_final_SL_50gL,14.0,21.0,g/L,texte
+Fe_initial_SL_100gL,0.0,8.0,g/L,texte
+Fe_final_SL_100gL,20.0,23.0,g/L,texte
+acide_SL_50gL,14.0,316.0,g_H2SO4_95pct_per_kg,texte
+acide_SL_100gL,20.0,86.0,g_H2SO4_95pct_per_kg,texte
+base_SL_50gL,14.0,439.0,g_NaOH_50pct_per_kg,texte
+base_SL_100gL,20.0,447.0,g_NaOH_50pct_per_kg,texte

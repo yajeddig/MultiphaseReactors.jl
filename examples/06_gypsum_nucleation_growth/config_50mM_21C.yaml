@@ -1,0 +1,64 @@
+# Example 6: precipitation of gypsum from an equimolar mixture of CaCl2 and Na2SO4, in a
+# stirred vessel, followed by diffraction (Ossorio et al., 2017). This file is the
+# condition at 50 mmol/L and 21 degC; the seven other conditions extend it and change the
+# temperature or the concentration, the measured series and its uncertainty only.
+#
+# The constants of the law are the starting values of the calibrations: those of the main
+# calibration on the eight curves (calibration/fit_curves.toml), rounded. The order of
+# the growth is fixed beforehand, and what the measurements identify is narrower than
+# the list of the constants: see README.md.
+#
+# Species are designated by their Thermoddem names. Times are in seconds.
+
+database: data/thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+solvent: H2O
+activity_model: bdot
+logk_source: polynomial
+temperature: 294.15          # K, 21 degC
+
+components: [H2O, H+, SO4-2, Ca+2, Na+, Cl-]
+
+# 40 mL of a CaCl2 solution mixed with 40 mL of a Na2SO4 solution of the same molarity.
+# The concentration of table 1 of the article is that of CaSO4 after mixing; Na+ and Cl-
+# are then at twice that concentration. One litre of solution is taken as one kg of
+# water (ASSUMED): the molality is underestimated by 0.4 % at 50 mmol/L and by about
+# 1.5 % at 150 mmol/L.
+solution:
+  water_mass: 0.08            # kg
+  recipe:                     # mol per kg of water
+    CaCl2: 0.050
+    Na2SO4: 0.050
+
+# No seeds: the gypsum nucleates in the solution and grows on its own crystals.
+solids:
+  - name: Gypsum
+    precipitation:
+      law: nucleation_growth
+      A_n: 8.6e10             # crystals per kg of water per second, at T_ref
+      B_n: 18.3               # at T_ref
+      k_g: 1.0e-4             # mol/m2/s, at T_ref: whatever value, the measurements see A_n k_g^3
+      order: 2                # of the growth on Omega^(1/2) - 1: fixed beforehand, see README.md
+      Ea_n: 1.36e5            # J/mol
+      Ea_g: 0.0               # J/mol: whatever value, the measurements see Ea_n + 3 Ea_g
+      T_ref: 294.15
+
+solver: {formulation: mass_matrix, method: Rodas5P, rtol: 1.0e-6}
+
+# Measured data: outside the package. The environment variable MULTIPHASEREACTORS_DATA
+# takes precedence over `directory`.
+#
+# Curve of crystallisation digitized from figure 3 of the article: normalised area of the
+# diffraction peak (020) against time, in minutes from the mixing. The authors divide the
+# area by its final value; the model is divided by its value at the time of the last
+# point of the curve (`normalisation`, in seconds): the curve carries the shape and the
+# position in time, not the amount formed. The uncertainty given is that of the reading
+# of the figure; the scatter of the measurement is estimated by the calibration.
+observations:
+  directory: data/experiments/ossorio2017/donnees
+  time_factor: 60.0           # minutes to seconds
+  series:
+    - name: alpha
+      file: alpha_curves.csv
+      series: alpha_50mM_21C
+      operator: {type: crystallised_fraction, solid: Gypsum, normalisation: 12000.0}
+      uncertainty: 0.002

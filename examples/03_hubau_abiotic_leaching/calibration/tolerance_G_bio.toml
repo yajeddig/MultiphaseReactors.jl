@@ -1,0 +1,76 @@
+[[points]]
+point = "calibrated"
+objective_1e-4 = 253.78815804004944
+objective_1e-6 = 253.788304408846
+[[points]]
+point = "acid = 0.01"
+objective_1e-4 = 295.0380986667062
+objective_1e-6 = 295.0387246965137
+[[points]]
+point = "acid = 100"
+objective_1e-4 = 329.0622134535
+objective_1e-6 = 329.05890107884784
+[[points]]
+point = "acidity = 0.325"
+objective_1e-4 = 262.155427407795
+objective_1e-6 = 262.15713435119835
+[[points]]
+point = "acidity = 6.5"
+objective_1e-4 = 273.2530459431163
+objective_1e-6 = 273.25401838850377
+[[points]]
+point = "biology = 1e-13"
+objective_1e-4 = 321.7692426874898
+objective_1e-6 = 321.76917540913604
+[[points]]
+point = "biology = 1e-08"
+objective_1e-4 = 412.221927861886
+objective_1e-6 = 412.23282285944515
+[[points]]
+point = "cobalt = 0"
+objective_1e-4 = 289.34426456576153
+objective_1e-6 = 289.34710952315777
+[[points]]
+point = "cobalt = 96"
+objective_1e-4 = 253.7210990404485
+objective_1e-6 = 253.72192142559925
+[[points]]
+point = "ferric = 0.0001"
+objective_1e-4 = 253.6719284563154
+objective_1e-6 = 253.67204789571514
+[[points]]
+point = "ferric = 1"
+objective_1e-4 = 364.09793884335426
+objective_1e-6 = 364.09577216271316
+[[points]]
+point = "gangue = 0.03"
+objective_1e-4 = 347.8846736941194
+objective_1e-6 = 347.88170147319704
+[[points]]
+point = "gangue = 3"
+objective_1e-4 = 348.21901949156455
+objective_1e-6 = 348.22021261338665
+[[points]]
+point = "goethite = 1e-05"
+objective_1e-4 = 381.28951650206676
+objective_1e-6 = 381.2885843377859
+[[points]]
+point = "goethite = 0.1"
+objective_1e-4 = 321.3674423281448
+objective_1e-6 = 321.34996830705603
+[[points]]
+point = "sulfide = 0.001"
+objective_1e-4 = 275.3907265745242
+objective_1e-6 = 275.3863615757956
+[[points]]
+point = "sulfide = 1"
+objective_1e-4 = 416.75773301915456
+objective_1e-6 = 416.7579769500885
+[[points]]
+point = "sulfur_acid = 0"
+objective_1e-4 = 253.7210990404485
+objective_1e-6 = 253.72192142559925
+[[points]]
+point = "sulfur_acid = 1"
+objective_1e-4 = 269.1819468506844
+objective_1e-6 = 269.183777022609

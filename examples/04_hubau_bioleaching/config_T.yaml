@@ -1,0 +1,86 @@
+# Example 4, step 4: common part of the bioleaching tests at 42 and 48 degC (Hubau et al.,
+# 2020, Fig. 3 and 4: consortia BRGM-KCC and TW48, medium 0Km, 60 L/h of air, 14 days,
+# cells counted in the liquid, Fig. S2). The chemistry is that of the tests at 55 degC
+# (config_55.yaml); what depends on the temperature is here. The constants are given at
+# T_ref = 328.15 K, so that the tests at 55 degC are those of step A. See README.md.
+extends: config_55.yaml
+
+# The parameters shared by the tests at 55 degC have the values calibrated at step A
+# (calibration/fit_55.toml; the test suite checks that they are the same): gangue, pyrite,
+# sink of ferric iron, cobalt of the altered sulfides (35.5 mg/kg), fraction phi of the
+# sulfur of the acid pathway kept as elemental sulfur at 60 L/h of air (0). They are not
+# calibrated again, and their uncertainties are not propagated.
+# Activation energies: calibrated for the growth of the jarosite, with a prior
+# (campaign_T.yaml); fixed for the pyrite and the gangue; fixed at 0 for the sink of ferric
+# iron and the acid pathway of the altered sulfides: calibrated between 0 and 100 kJ/mol
+# they went to their bounds (campaign_T_free.yaml). That of the sink is not interpretable:
+# the measurements prefer 100 kJ/mol in this model, but that value makes up for the deficit
+# of iron of the first days of the tests (README.md).
+solids:
+  # Acid-consuming gangue: the constant rate per surface of step A, with an activation
+  # energy fixed from the yields of magnesium and aluminium after 14 days at 42, 48 and
+  # 55 degC (Fig. 7: 18.8, 24.4, 28.3 % and 22.0, 26.5, 28.5 %). Regression of the
+  # logarithm of the yield on 1/T: 26.9 kJ/mol for magnesium, 17.0 for aluminium (30.8
+  # and 19.7 with a first-order conversion); their mean is taken. Sensitivity: 0 and 40
+  # kJ/mol (config_*_gangue0.yaml, config_*_gangue40.yaml).
+  - name: Gangue
+    dissolution: {law: generic, rate: null, k_ref: 0.2629579762180189, Ea: 22000.0, T_ref: 328.15}
+  - name: FeS-alt
+    formula: {Fe: 0.99453396560, Co: 0.00546603440, S: 1}      # 35.5 mg/kg of cobalt, step A
+    dissolution:
+      - name: acid
+        stoichiometry: {Fe+2: 0.99453396560, Co+2: 0.00546603440}
+        Ea: 0.0                 # J/mol; on its lower bound when calibrated, fixed at 0
+        T_ref: 328.15
+  # Pyrite: constant of step A; activation energy of Bouffard et al. (2006), 83 kJ/mol,
+  # fixed. Their law is established from 45 to 75 degC: 42 degC is just below. Its cobalt
+  # is what the ore holds beside the soluble fraction of each test, the altered sulfides
+  # and the fast carriers (campaign_T.yaml).
+  - name: Pyrite
+    dissolution: {k_ref: 0.01076978838156001, Ea: 83000.0, T_ref: 328.15}
+  # Sink of ferric iron: constant of step A; activation energy of the growth of the
+  # goethite not interpretable, fixed at 0 (100 kJ/mol in config_*_sink100.yaml); its
+  # solubility follows the temperature through the database.
+  - name: Goethite
+    precipitation: {k: 0.001610467960111212, Ea: 0.0, T_ref: 328.15}
+  # Growth of the jarosite, on the jarosite of the ore and as a new phase: constant of the
+  # tests at 55 degC (fixed since example 3), with an activation energy calibrated, shared,
+  # with a prior centred on 87 kJ/mol: Dutrizac (2010), "Comparative rates of precipitation
+  # of ammonium jarosite and sodium jarosite in ferric sulphate - sulphuric acid media",
+  # Can. Metall. Q. 49, 121-130, doi 10.1179/cmq.2010.49.2.121: apparent activation energy of the precipitation of both
+  # jarosites with 25 g/L of potassium jarosite seed, 70 to 100 degC. Value read in the
+  # abstract only: the text was not accessed. The tests are below that range. The same law
+  # gives the redissolution below saturation.
+  - name: Ore jarosite
+    precipitation: {Ea: 87000.0, T_ref: 328.15}
+  - name: New jarosite
+    precipitation: {Ea: 87000.0, T_ref: 328.15}
+  # Other carriers of cobalt: no activation energy (fast at all temperatures).
+
+# Oxidation of ferrous iron by oxygen: law and activation energy of Wermink and Versteeg,
+# "The oxidation of Fe(II) in acidic sulfate solutions with air at elevated pressures.
+# Part 2. Influence of H2SO4 and Fe(III)", Ind. Eng. Chem. Res. 56 (2017) 3789-3796,
+# doi 10.1021/acs.iecr.6b04641:
+# - rate law, eq 5 p. 3790, with the orders of table 4 p. 3791 (2.17 in Fe(II), taken as 2;
+#   1 in oxygen);
+# - k = 1.61 exp(-62.1e3 / (R T)) m3/kmol/Pa/s, eq 8 p. 3791, from the constants of
+#   table 5 at 50, 70 and 90 degC; E_A = 62.1 kJ/mol is repeated in the abstract (p. 3789)
+#   and in the conclusion (p. 3795). Part 1 gives 60.3 kJ/mol (table 3 p. 3791).
+# Their experiments: 50 to 90 degC, 0.13 to 1.0 mol/L of Fe(II), 0.24 to 2.0 mol/L of
+# H2SO4 (table 1 p. 3790). 42 and 48 degC are below this range, and the ferrous iron of
+# the tests (at most 0.04 mol/kg) is far below it. `Ea` and `T_ref` are those of
+# ../03_hubau_abiotic_leaching/config.yaml; `k_ref` is set in the file of each test, the
+# oxygen pressure of humid air depending on the temperature.
+
+# Biomass counted in cells per mL of liquid (1923.66 mL), as in config_N55_fig3.yaml. Each
+# consortium has its own growth rate, half-saturation, activity per cell, rate on the
+# elemental sulfur and decay rate (campaign_T.yaml): there is no activation energy of the
+# biology, which could not be told from the change of consortium.
+biology:
+  mu_max: 0.417               # 1/day; calibrated per test (step A: 0.417)
+  Ks: 2.105e-4                # mol/kg; calibrated per test (step A: 2.105e-4)
+  activity: 1.08e-14          # mol Fe(II)/cell/day; calibrated per test (step A: 1.08e-14)
+  decay: 0.05                 # 1/day; calibrated per test between 0 and 0.2
+  solid_oxidation:
+    - name: sulfur oxidation
+      rate: 1.0e-17           # mol of sulfur per cell and per day; calibrated per test

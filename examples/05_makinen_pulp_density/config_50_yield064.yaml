@@ -1,0 +1,9 @@
+# Example 5, sensitivity to the sulfur of the pyrite: the sulfate yield of 0.64 of Bouffard
+# et al. (2006), the rest of the sulfur left as elemental sulfur (0.72 mol per mole of
+# pyrite), which the model does not oxidise. See README.md.
+extends: config_50.yaml
+
+solids:
+  - name: Pyrite
+    dissolution:
+      coproducts: {S(alpha): 0.72}

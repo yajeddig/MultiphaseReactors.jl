@@ -1,0 +1,211 @@
+# Example 5: bioleaching of cobalt-bearing pyrite tailings in a 1 L stirred reactor at
+# 30 degC, 50 g/L of solid (Mäkinen et al., 2020, Fig. 2 and 3). The test at 100 g/L
+# (config_100.yaml) extends this file and changes the amounts of solid only.
+#
+# The ionic strength goes from 1 to 3 mol/kg: outside the domain of the B-dot model
+# (1 mol/kg) during the whole test. See README.md.
+#
+# Species are designated by their Thermoddem names. Times are in days. The hypotheses
+# behind every number are in README.md.
+
+database: data/thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+solvent: H2O
+activity_model: bdot
+logk_source: polynomial
+temperature: 303.15          # K
+
+components: [H2O, H+, SO4-2, Fe+2, Fe+3, Co+2, Ni+2, Zn+2, K+, Na+, NH4+, Mg+2, Ca+2, H2PO4-]
+redox_couple: [Fe+3, Fe+2]
+
+# 900 mL of medium, 100 mL of inoculum and 40 g of FeSO4.7H2O (0.14388 mol), oxidised by
+# the culture up to +885 mV before the tailings are added: one litre taken as one kg of
+# water, the whole of it with the composition of the medium (ASSUMED). Medium, table 3:
+# (NH4)2SO4 3.0 g/L, K2HPO4 0.50 g/L, MgSO4.7H2O 0.50 g/L, KCl 0.10 g/L and
+# Ca(NO3)2.4H2O 0.014 g/L, the last two written as sulfates (no chloride nor nitrate
+# component: 1.3 and 0.12 mmol/L).
+solution:
+  water_mass: 1.0             # kg
+  recipe:                     # mol per kg of water
+    Fe2(SO4)3: 0.0719238      # the iron at +885 mV: 99.98 % ferric
+    FeSO4: 0.0000325
+    (NH4)2SO4: 0.0227032
+    K2HPO4: 0.00287060
+    MgSO4: 0.00202861
+    K2SO4: 0.000670691
+    CaSO4: 0.0000592844
+  pH: {target: 1.85, adjust_with: H2SO4}      # first measured pH of both tests
+
+# Tailings: masses of the minerals reconciled with the chemical analysis
+# (data/experiments/makinen2020/mineralogy.yaml), 50 g in the reactor. Every sulfide is a
+# sphere of 10 micrometres at the start (ASSUMED: only d80 < 13 micrometres is published),
+# confounded with the rate constants.
+solids:
+  # Pyrite, 694.6 g/kg: 5.7895 mol/kg. It carries the cobalt that the pentlandites do not
+  # hold and the nickel that is neither in the pentlandites nor refractory (campaign file);
+  # the formula below is that of the starting values. Oxidised by ferric iron, its sulfur
+  # entirely to sulfate (no elemental sulfur: with the sulfate yield of 0.64 of Bouffard
+  # et al. and no oxidation of the sulfur, the leaching of the pyrite would consume acid,
+  # when the test consumes a base; README.md):
+  #     FeS2 + 14 Fe+3 + 8 H2O -> 15 Fe+2 + 2 SO4-2 + 16 H+
+  # Order on the nominal Fe(III)/Fe(II) ratio of Bouffard et al. (2006), established from
+  # 45 to 75 degC for ratios of 10 to 300: 30 degC is below that domain.
+  - name: Pyrite
+    formula: {Fe: 0.9611748, Co: 0.0318912, Ni: 0.0069340, S: 2}
+    molar_volume: 23.94e-6
+    initial: {amount: 0.289475}
+    surface: {model: monosize, d0: 10.0e-6}
+    dissolution:
+      law: nominal_ratio
+      k_ref: 2.0e-4           # mol/m2/day at a nominal ratio of one, calibrated
+      order: 0.57
+      domain: {ratio: [10.0, 300.0], temperature: [318.15, 348.15]}
+  # Fast sulfides: sphalerite (64.97 g/kg), pyrrhotite (54.71 g/kg as Fe7S8) and the
+  # pentlandites (cobalt pentlandite 7.025 g/kg as Co9S8 and pentlandite 1.0 g/kg, one
+  # solid of 10.2226 mmol/kg with nine metal sites). Oxidised by ferric iron to elemental
+  # sulfur, with one rate constant for the three (ASSUMED), first order in the nominal
+  # ferric iron:  r = k A C(Fe(III)),  A the surface of the mineral.
+  #     MS + 2 Fe+3 -> M+2 + 2 Fe+2 + S0
+  - name: Sphalerite
+    formula: {Zn: 1, S: 1}
+    molar_volume: 23.83e-6
+    initial: {amount: 0.0333367}
+    surface: {model: monosize, d0: 10.0e-6}
+    dissolution:
+      law: generic
+      k_ref: 1.0              # mol/m2/day per mol/kg of ferric iron, calibrated, shared
+      nominal: [{components: [Fe+3], order: 1}]
+      stoichiometry: {Sphalerite: -1, Fe+3: -2, Zn+2: 1, Fe+2: 2, S(alpha): 1}
+  - name: Pyrrhotite
+    formula: {Fe: 7, S: 8}
+    molar_volume: 140.1e-6
+    initial: {amount: 0.00422515}
+    surface: {model: monosize, d0: 10.0e-6}
+    dissolution:
+      law: generic
+      k_ref: 1.0
+      nominal: [{components: [Fe+3], order: 1}]
+      stoichiometry: {Pyrrhotite: -1, Fe+3: -14, Fe+2: 21, S(alpha): 8}
+  # The pentlandites hold a share of the cobalt (0 to 0.40, the upper bound being all
+  # their sites filled with cobalt) and the nickel that dissolves in the first days
+  # (campaign file); the formula below is that of the starting values.
+  - name: Pentlandites
+    formula: {Co: 1.359449, Ni: 0.748002, Fe: 6.892549, S: 8}
+    molar_volume: 157.6e-6
+    initial: {amount: 0.00051113}
+    surface: {model: monosize, d0: 10.0e-6}
+    dissolution:
+      law: generic
+      k_ref: 1.0
+      nominal: [{components: [Fe+3], order: 1}]
+      stoichiometry: {Pentlandites: -1, Fe+3: -18, Co+2: 1.359449, Ni+2: 0.748002, Fe+2: 24.892549, S(alpha): 8}
+  # Elemental sulfur of the fast sulfides: it accumulates (no oxidation of the sulfur in
+  # the model). Declared by its formula: the redox is decoupled.
+  - name: S(alpha)
+    formula: {S: 1}
+    molar_volume: 15.5e-6
+    initial: {amount: 0.0}
+  # Calcite (14.46 g/kg) and dolomite (8.577 g/kg) as an oxide of calcium and magnesium,
+  # their carbon dioxide leaving at once: 0.23749 mol/kg. Dissolved within about an hour
+  # (rate fixed, ASSUMED). The silicates are not in the model.
+  - name: Carbonates
+    formula: {Ca: 0.80416, Mg: 0.19584, O: 1}
+    molar_volume: 36.9e-6
+    initial: {amount: 0.0118745}
+    surface: {model: monosize, d0: 10.0e-6}
+    dissolution: {law: constant, rate: 3.0}
+  - name: Gypsum
+    initial: {amount: 0.0}
+    precipitation: {law: fast_equilibrium, k: 10.0}
+  # Jarosite formed during the test: an ideal solid solution of four end members. The
+  # sodium comes with the base of the regulation, the potassium and the ammonium with the
+  # medium. One rate constant, calibrated.
+  - name: Jarosite (K)
+    mineral: Jarosite(K)
+  - name: Jarosite (Na)
+    mineral: Jarosite(Na)
+  - name: Jarosite (NH4)
+    mineral: Jarosite(NH4)
+  - name: Jarosite (H3O)
+    mineral: Jarosite(H)
+  - name: Jarosite
+    solid_solution: {members: [Jarosite (K), Jarosite (Na), Jarosite (NH4), Jarosite (H3O)], mixing: ideal}
+    precipitation: {law: nucleation, k: 1.0e-3, ions: 6, omega_crit: 2.0}      # mol/kg/day, calibrated
+
+# End members anchored on Jarosite(K) of Thermoddem (Gaboreau and Vieillard, 2004), as in
+# examples 2 and 3.
+logk_overrides:
+  - species: Jarosite(Na)
+    reaction: "Jarosite(Na) + 6 H+ = Na+ + 3 Fe+3 + 2 SO4-2 + 6 H2O"
+    log_k: -7.05
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 3.94 (Gaboreau and Vieillard, 2004, Table 2)"
+  - species: Jarosite(H)
+    reaction: "Jarosite(H) + 5 H+ = 3 Fe+3 + 2 SO4-2 + 7 H2O"
+    log_k: -7.16
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 3.83 (Gaboreau and Vieillard, 2004, Table 2)"
+  - species: Jarosite(NH4)
+    reaction: "Jarosite(NH4) + 6 H+ = NH4+ + 3 Fe+3 + 2 SO4-2 + 6 H2O"
+    log_k: -8.25
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 2.74 (Gaboreau and Vieillard, 2004, Table 2)"
+
+# Biomass in cells, a state of the model: Monod kinetics on the nominal ferrous iron. No
+# biomass is measured in these tests: the initial biomass is nominal (1e8 cells/mL, ASSUMED)
+# and the growth rate, the activity per cell and the half-saturation are effective
+# parameters. The oxygen is not a variable: it comes from outside the reactor and does not
+# limit the oxidation.
+biology:
+  model: monod_pirt
+  reaction: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+  mu_max: 1.0                 # 1/day; calibrated
+  activity: 5.0e-14           # mol Fe(II)/cell/day; calibrated. The yield is mu_max / activity
+  Ks: 1.0e-3                  # mol/kg; calibrated
+  biomass: {initial: 1.0e+11}     # cells in the reactor
+
+reactor:
+  feeds:
+    # pH held between 1.5 and 2.0 by sulfuric acid and sodium hydroxide: two continuous
+    # regulations, each acting on one side (time constant of 0.01 day, 14 minutes).
+    - name: acid
+      reagent: H2SO4
+      trigger: {type: proportional, variable: pH, range: [1.5, 2.0], time_constant: 0.01}
+    - name: base
+      reagent: NaOH
+      trigger: {type: proportional, variable: pH, range: [1.5, 2.0], time_constant: 0.01}
+
+solver: {formulation: mass_matrix, method: Rodas5P, rtol: 1.0e-6}
+
+# Measured data: outside the package. The environment variable MULTIPHASEREACTORS_DATA
+# takes precedence over `directory`.
+observations:
+  directory: data/experiments/makinen2020/donnees
+  metadata: ../metadata.yaml
+  series:
+    - name: Eh                # mV
+      file: fig2_reacteurs_batch_Eh.csv
+      series: Eh_SL_50gL
+      operator: {type: nernst, scale: 1000}
+      uncertainty: 10.0
+    # Yields in %, over the metal analysed in the 50 g of tailings (table 2): cobalt
+    # 9.92653 mmol, nickel 3.18607 mmol, zinc 34.1083 mmol.
+    - name: Co
+      file: fig3_reacteurs_batch_rendements.csv
+      series: Co_SL_50gL
+      operator: {type: total_concentration, components: [Co+2], per: reactor, scale: 10074.01}
+      uncertainty: 3.0
+    - name: Ni
+      file: fig3_reacteurs_batch_rendements.csv
+      series: Ni_SL_50gL
+      operator: {type: total_concentration, components: [Ni+2], per: reactor, scale: 31386.63}
+      uncertainty: 3.0
+    - name: Zn                # yields above 100 %, basis of the yield not published: uncertainty enlarged
+      file: fig3_reacteurs_batch_rendements.csv
+      series: Zn_SL_50gL
+      operator: {type: total_concentration, components: [Zn+2], per: reactor, scale: 2931.838}
+      uncertainty: 10.0
+    - name: Fe                # dissolved iron at the end, g/L (quoted in the text)
+      file: texte_valeurs_finales.csv
+      series: Fe_final_SL_50gL
+      operator: {type: total_concentration, components: [Fe+2, Fe+3], scale: 55.845}
+      uncertainty: 2.0

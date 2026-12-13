@@ -1,0 +1,39 @@
+# Example 3, variant G_bio with other acid-soluble carriers of cobalt: see config_G_bio.yaml.
+extends: config_G_bio.yaml
+
+# Other acid-soluble carriers of cobalt (iron oxides and carbonates, violarite: at most
+# about 22 mg/kg each in the microprobe analyses of the article). They are lumped into one
+# pseudo-solid of formula CoO that the acid dissolves without oxidant (k A a(H+)): a
+# SIMPLIFICATION, not a mineralogical identification. Its cobalt, parameter `carriers`
+# (mg per kg of ore), is taken from that of the altered iron sulfides, whose share is
+# fixed at the value calibrated for G_bio (96.0 mg/kg); the cobalt of the pyrite does not
+# change.
+solids:
+  - name: Other Co carriers
+    formula: {Co: 1, O: 1}
+    molar_volume: 11.64e-6
+    initial: {amount: 7.2536e-5}    # mol, for 20 mg/kg
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution:
+      name: acid
+      law: generic
+      k_ref: 1.0              # mol/m2/day per unit of activity of H+, calibrated
+      activities: {H+: 1.0}
+      stoichiometry: {Other Co carriers: -1, H+: -2, Co+2: 1, H2O: 1}
+  - name: Pyrite
+    formula: {Fe: 0.998132, Co: 1.867674e-03, S: 2}
+
+calibration:
+  parameters:
+    - {name: cobalt, remove: true}
+    - name: carriers
+      value: 20.0
+      bounds: [0.5, 44.0]          # a geometric surface needs a positive amount: 0.5 rather than 0
+      scale: linear
+      targets:
+        - {path: solids/Other Co carriers/initial/amount, factor: 3.6268e-6}
+        - {path: solids/FeS-alt/formula/Co, offset: 0.005009664, factor: -5.218400e-05}
+        - {path: solids/FeS-alt/formula/Fe, offset: 0.994990336, factor: 5.218400e-05}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Co+2, offset: 0.005009664, factor: -5.218400e-05}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+2, offset: 0.994990336, factor: 5.218400e-05}
+    - {name: carrier_rate, path: solids/Other Co carriers/dissolution/k_ref, bounds: [1.0e-3, 1.0e+3], scale: log}

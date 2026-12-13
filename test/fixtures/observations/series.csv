@@ -1,0 +1,6 @@
+serie,t_jour,valeur,unite,statut
+conversion,0.0,0.0,%,ok
+conversion,0.1,27.0,%,ok
+conversion,0.2,49.0,%,lecture_visuelle
+conversion,5.0,99.0,%,ok
+other,1.0,3.5,mg/L,ok

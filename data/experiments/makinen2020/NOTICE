@@ -1,0 +1,37 @@
+Digitized data from Mäkinen et al. (2020)
+=========================================
+
+Source
+------
+
+    Mäkinen J., Salo M., Khoshkhoo M., Sundkvist J.-E., Kinnunen P. (2020).
+    Bioleaching of cobalt from sulfide mining tailings; a mini-pilot study.
+    Hydrometallurgy 196, 105418. https://doi.org/10.1016/j.hydromet.2020.105418
+
+Licence of the article: Creative Commons CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+Status of these files
+---------------------
+
+- These values are not covered by the licence of the package: neither the AGPL-3.0-only
+  licence of MultiphaseReactors.jl nor a commercial licence of it applies to them.
+- They are factual data (numerical values read on published figures and tables), not
+  the text or the figures of the article. No figure of the article is reproduced in this
+  repository.
+- They are distributed free of charge, to test the simulator against published
+  measurements.
+- Any reuse must cite the article above.
+
+Withdrawal
+----------
+
+The files of this directory are withdrawn on request of a rights holder: open an issue
+on the repository or write to the address given in COMMERCIAL.md.
+
+Digitization
+------------
+
+The digitization method, its resolution and the reliability of each point are described
+in `metadata.yaml`. The digitization is the work of the author of this repository; its
+errors are not those of the authors of the article.

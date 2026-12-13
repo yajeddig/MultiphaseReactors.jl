@@ -1,0 +1,16 @@
+# Example 6: gypsum at 50 mmol/L and 4 degC observed by its induction time instead of its
+# curve, for the calibration on induction times alone. See README.md.
+extends: config_50mM_4C.yaml
+
+# Induction time of the reflection (020), table S3 to S6 of the supplementary material, in
+# seconds from the mixing. Its uncertainty, in decades, comes from the spread between the
+# three reflections and from the 15 s of the injection (metadata.yaml of the data). The
+# model reads it as the time at which 2 % of the gypsum that can form has formed.
+observations:
+  series:
+    - {name: alpha, remove: true}
+    - name: t_ind
+      file: induction_times.csv
+      series: t_ind_020_50mM_4C
+      operator: {type: induction_time, solid: Gypsum, threshold: 0.02, log10: true}
+      uncertainty: 0.166

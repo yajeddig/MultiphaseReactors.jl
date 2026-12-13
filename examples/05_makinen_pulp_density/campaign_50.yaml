@@ -1,0 +1,69 @@
+# Example 5: calibration of the test at 50 g/L of solid of Mäkinen et al. (2020). The test
+# at 100 g/L is predicted with the values found here (campaign_100.yaml). See README.md.
+#
+# The tailings are added to the oxidised iron solution 0.04 day (one hour, ASSUMED) before
+# the first measurement, read at day 0: the time of that measurement after the addition is
+# not published.
+trials:
+  - {name: "50", config: config_50.yaml, tspan: [-0.04, 14.0], options: {reltol: 1.0e-4, maxiters: 20000}}
+
+# The potential and the yields of cobalt and nickel (one group) have their uncertainty
+# estimated; the zinc (6 points) and the final iron (1 point) keep theirs.
+weighting: estimated
+uncertainty_groups:
+  Eh: ["50: Eh"]
+  yields: ["50: Co", "50: Ni"]
+  Zn: ["50: Zn"]
+  Fe: ["50: Fe"]
+
+parameters:
+  # Pyrite, mol/m2/day at a nominal Fe(III)/Fe(II) ratio of one.
+  - {name: pyrite, bounds: [1.0e-6, 1.0e-2], targets: [{path: solids/Pyrite/dissolution/k_ref}]}
+  # One constant for the sulfides oxidised fast by ferric iron, mol/m2/day per mol/kg.
+  - name: fast_sulfides
+    bounds: [0.03, 30.0]
+    targets:
+      - {path: solids/Sphalerite/dissolution/k_ref}
+      - {path: solids/Pyrrhotite/dissolution/k_ref}
+      - {path: solids/Pentlandites/dissolution/k_ref}
+  # Share of the cobalt of the tailings (198.531 mmol/kg) held by the pentlandites
+  # (10.2226 mmol/kg, nine metal sites): 0.40 fills the sites of the cobalt pentlandite.
+  # The pyrite (5.7895 mol/kg) holds the rest.
+  - name: cobalt_pentlandite
+    value: 0.07
+    bounds: [0.0, 0.40]
+    scale: linear
+    targets:
+      - {path: solids/Pentlandites/formula/Co, factor: 19.4207}
+      - {path: solids/Pentlandites/formula/Fe, offset: 9.0, factor: -19.4207}
+      - {path: solids/Pentlandites/dissolution/stoichiometry/Co+2, factor: 19.4207}
+      - {path: solids/Pentlandites/dissolution/stoichiometry/Fe+2, offset: 27.0, factor: -19.4207}
+      - {path: solids/Pyrite/formula/Co, offset: 0.0342916, factor: -0.0342916}
+      - {path: solids/Pyrite/formula/Fe, offset: 0.9547021, factor: 0.0342916}
+  # Shares of the nickel of the tailings (63.721 mmol/kg): in the fast sulfides (carried by
+  # the pentlandites in the model, whatever its carrier), and refractory (in no solid of
+  # the model). The pyrite holds the rest.
+  - name: nickel_fast
+    value: 0.12
+    bounds: [0.0, 0.2]
+    scale: linear
+    targets:
+      - {path: solids/Pentlandites/formula/Ni, factor: 6.23335}
+      - {path: solids/Pentlandites/formula/Fe, factor: -6.23335}
+      - {path: solids/Pentlandites/dissolution/stoichiometry/Ni+2, factor: 6.23335}
+      - {path: solids/Pentlandites/dissolution/stoichiometry/Fe+2, factor: -6.23335}
+      - {path: solids/Pyrite/formula/Ni, offset: 0.0110063, factor: -0.0110063}
+      - {path: solids/Pyrite/formula/Fe, factor: 0.0110063}
+  - name: nickel_refractory
+    value: 0.25
+    bounds: [0.0, 0.6]
+    scale: linear
+    targets:
+      - {path: solids/Pyrite/formula/Ni, factor: -0.0110063, minimum: 0.0}
+      - {path: solids/Pyrite/formula/Fe, factor: 0.0110063}
+  # Biology, effective parameters (no measurement of the biomass).
+  - {name: growth_rate, bounds: [0.05, 5.0], targets: [{path: biology/mu_max}]}                  # 1/day
+  - {name: activity_cell, bounds: [1.0e-16, 1.0e-11], targets: [{path: biology/activity}]}       # mol Fe(II)/cell/day
+  - {name: half_saturation, bounds: [1.0e-5, 1.0e-2], targets: [{path: biology/Ks}]}             # mol/kg
+  # Jarosite, mol/kg/day.
+  - {name: jarosite, bounds: [1.0e-6, 1.0], targets: [{path: solids/Jarosite/precipitation/k}]}

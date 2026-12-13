@@ -1,0 +1,18 @@
+# Example 4: test without inoculum in the medium 0Km with the original ore, 55 degC, 24 days
+# (Hubau et al., 2020, Fig. 9 and 10). See config_55.yaml and README.md.
+extends: config_55.yaml
+
+observations:
+  series:
+    - {name: Eh, series: Eh_abiotique_0Km_solide_original}
+    - name: H                 # mmol of H+: 80.9 at the first point, then the acid of the regulation
+      series: H_abiotique_0Km_solide_original
+      operator: {offset: 80.9}
+    - {name: Co, series: Co_rendement_abiotique_0Km_original}
+    - {name: Fe, series: Fe_abiotique_0Km_original}
+    - {name: S0, remove: true}
+    - name: copies            # gene copies per mL of pulp (2000 mL), in log10; quoted in the text
+      file: texte_copies_de_genes.csv
+      series: copies_abiotique_0Km_original
+      operator: {type: biomass, scale: 5.0e-4, log10: true}
+      uncertainty: 0.3

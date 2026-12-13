@@ -1,0 +1,43 @@
+# Example 6: the main calibration. The eight curves of crystallisation of the pure system
+# of Ossorio et al. (2017), with one law of nucleation and growth of gypsum for all of
+# them. Each test is simulated up to the last point of its curve. See README.md.
+trials:
+  - {name: 50mM_4C, config: config_50mM_4C.yaml, tspan: [0.0, 18000.0]}
+  - {name: 50mM_12C, config: config_50mM_12C.yaml, tspan: [0.0, 14400.0]}
+  - {name: 50mM_21C, config: config_50mM_21C.yaml, tspan: [0.0, 12000.0]}
+  - {name: 50mM_30C, config: config_50mM_30C.yaml, tspan: [0.0, 7500.0]}
+  - {name: 50mM_40C, config: config_50mM_40C.yaml, tspan: [0.0, 3600.0]}
+  - {name: 75mM_21C, config: config_75mM_21C.yaml, tspan: [0.0, 600.0]}
+  - {name: 100mM_21C, config: config_100mM_21C.yaml, tspan: [0.0, 600.0]}
+  - {name: 150mM_21C, config: config_150mM_21C.yaml, tspan: [0.0, 600.0]}
+
+# One group per curve: the scatter of the measurement differs from one curve to the other
+# (it is much larger at 4 degC than at 150 mmol/L), and each has 21 to 49 points.
+weighting: estimated
+uncertainty_groups:
+  alpha_50mM_4C: ["50mM_4C: alpha"]
+  alpha_50mM_12C: ["50mM_12C: alpha"]
+  alpha_50mM_21C: ["50mM_21C: alpha"]
+  alpha_50mM_30C: ["50mM_30C: alpha"]
+  alpha_50mM_40C: ["50mM_40C: alpha"]
+  alpha_75mM_21C: ["75mM_21C: alpha"]
+  alpha_100mM_21C: ["100mM_21C: alpha"]
+  alpha_150mM_21C: ["150mM_21C: alpha"]
+
+# The amount of solid sees the nucleation and the growth through A_n k_g^3 and
+# Ea_n + 3 Ea_g only: A_n and Ea_n are calibrated, k_g and Ea_g are held at the values of
+# the configurations, which are arbitrary. The results are read as these two
+# combinations.
+parameters:
+  # Prefactor of the nucleation, crystals per kg of water per second at 21 degC.
+  - {name: A_n, bounds: [1.0e2, 1.0e26], targets: [{path: solids/Gypsum/precipitation/A_n}]}
+  # Barrier of the nucleation at 21 degC, on the logarithm of the saturation ratio.
+  - {name: B_n, bounds: [0.5, 300.0], targets: [{path: solids/Gypsum/precipitation/B_n}]}
+  # Growth constant, mol/m2/s at 21 degC: not calibrated.
+  - {name: k_g, calibrate: false, bounds: [1.0e-8, 1.0e-1], targets: [{path: solids/Gypsum/precipitation/k_g}]}
+  # Activation energies of the prefactor and of the growth constant, J/mol; the second
+  # one is not calibrated.
+  - {name: Ea_n, bounds: [0.0, 6.0e5], scale: linear, targets: [{path: solids/Gypsum/precipitation/Ea_n}]}
+  - {name: Ea_g, calibrate: false, bounds: [0.0, 2.0e5], scale: linear, targets: [{path: solids/Gypsum/precipitation/Ea_g}]}
+  # Fixed: order of the growth.
+  - {name: order, bounds: [1.0, 3.0], scale: linear, calibrate: false, targets: [{path: solids/Gypsum/precipitation/order}]}

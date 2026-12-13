@@ -1,0 +1,36 @@
+# Example 1: speciation of the Fe-SO4-H2O system and saturation of jarosites and gypsum.
+#
+# Species are designated by their Thermoddem names.
+# Fe+2 and Fe+3 are both components: the redox couple is not at equilibrium.
+
+database: data/thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+solvent: H2O
+activity_model: bdot
+logk_source: polynomial
+temperature: 298.15          # K
+
+components: [H2O, H+, SO4-2, Fe+2, Fe+3, K+, Na+, NH4+, Ca+2]
+exclude_species: []
+
+solids:
+  - name: Gypsum
+  - name: Jarosite
+    solid_solution:
+      end_members: [Jarosite(K), Jarosite(Na), Jarosite(NH4), Jarosite(H)]
+      mixing: ideal
+
+gases: []
+
+redox_couple: [Fe+3, Fe+2]
+
+# Acid ferric and ferrous sulfate solution, in mol per kg of water.
+solution:
+  water_mass: 1.0
+  recipe:
+    FeSO4: 0.05
+    Fe2(SO4)3: 0.01
+    K2SO4: 0.005
+    Na2SO4: 0.01
+    (NH4)2SO4: 0.01
+    CaSO4: 0.005
+  pH: {target: 1.5, adjust_with: H2SO4}

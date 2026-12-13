@@ -1,0 +1,36 @@
+# Example 3, variant G_bio with other acid-soluble carriers of cobalt and with the masses of
+# the minerals reconciled with the chemical analysis of the ore: see
+# config_G_bio_reconciled.yaml, README.md and data/experiments/hubau2020/mineralogy.yaml.
+extends: config_G_bio_reconciled.yaml
+
+# Other acid-soluble carriers of cobalt, lumped into one pseudo-solid CoO that the acid
+# dissolves without oxidant (a simplification, not a mineralogical identification): see
+# config_G_bio_carriers.yaml. With the reconciled masses the bounds leave room for them
+# beside the altered sulfides: the cobalt that is not dissolved at the first point
+# (118.475 mg per kg of ore) is shared between the altered sulfides (`cobalt_altered`), the
+# other carriers (`carriers`) and the pyrite (the rest). Both parameters have a target on
+# the cobalt of the pyrite, which takes the sum of their contributions.
+solids:
+  - name: Other Co carriers
+    formula: {Co: 1, O: 1}
+    molar_volume: 11.64e-6
+    initial: {amount: 3.626818e-05}    # mol, for 10 mg/kg
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution:
+      name: acid
+      law: generic
+      k_ref: 1.0              # mol/m2/day per unit of activity of H+, calibrated
+      activities: {H+: 1.0}
+      stoichiometry: {Other Co carriers: -1, H+: -2, Co+2: 1, H2O: 1}
+
+calibration:
+  parameters:
+    - name: carriers
+      value: 10.0
+      bounds: [0.5, 44.0]          # a geometric surface needs a positive amount: 0.5 rather than 0
+      scale: linear
+      targets:
+        - {path: solids/Other Co carriers/initial/amount, factor: 3.626818e-06}
+        - {path: solids/Pyrite/formula/Co, factor: -7.078510e-05}
+        - {path: solids/Pyrite/formula/Fe, factor: 7.078510e-05}
+    - {name: carrier_rate, path: solids/Other Co carriers/dissolution/k_ref, bounds: [1.0e-3, 1.0e+3], scale: log}

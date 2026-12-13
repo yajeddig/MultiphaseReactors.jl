@@ -1,0 +1,10 @@
+# Example 3, variant J with a roughness of 10 on the potassium silicates: the constants of
+# Palandri and Kharaka are in general reported per unit of BET surface, larger than that
+# of smooth spheres. See config_J.yaml.
+extends: config_J.yaml
+
+solids:
+  - name: Microcline
+    surface: {roughness: 10}
+  - name: Phlogopite
+    surface: {roughness: 10}

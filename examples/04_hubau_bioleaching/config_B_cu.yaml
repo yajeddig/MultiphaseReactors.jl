@@ -1,0 +1,35 @@
+# Example 4, step B: see config_B.yaml. The biology of step A and, added to it, an
+# oxidation of ferrous iron by oxygen catalysed by the dissolved copper: with the biology
+# fixed by the tests of step A, the two terms can be told apart on this test.
+#
+# r = k [Fe(II)] [Cu], the law of ../03_hubau_abiotic_leaching/config_G_cu.yaml: order
+# one in copper and constant of Huffman and Davidson (1956, J. Am. Chem. Soc. 78, 4836),
+# 4 k9 = 7.6e-3 /M/s or 656.64 kg/mol/day at 30.5 degC, as the centre of a prior one
+# decade wide; no order in oxygen, no inhibition by ferric iron. The copper is imposed from
+# the yield measured in this test (Fig. 10A), 1.0 to 1.65 mmol/kg, a hundred times above
+# the range of Huffman and Davidson: the simulation warns about it at each run.
+extends: config_B.yaml
+
+reactions:
+  - name: oxidation catalysed by copper
+    stoichiometry: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+    open: true                # the oxygen comes from the gas
+    law:
+      type: generic
+      k_ref: 656.64           # kg/mol/day
+      nominal: [{components: [Fe+2], order: 1}]
+      imposed:
+        - name: Cu
+          order: 1.0
+          domain: [0.0, 1.1e-5]       # mol/kg, Huffman and Davidson (1956)
+          profile:
+            times: [0.08, 0.96, 1.81, 2.88, 3.97, 6.88, 7.66, 8.64, 9.68, 10.67, 13.78, 14.95, 15.92, 16.77, 17.92, 20.92, 21.78, 22.79, 23.7]
+            values: [4.4556e-04, 1.0133e-03, 1.1402e-03, 1.3103e-03, 1.4013e-03, 1.4876e-03, 1.4948e-03, 1.5235e-03, 1.5091e-03, 1.5355e-03, 1.5259e-03, 1.6265e-03, 1.6121e-03, 1.6601e-03, 1.6601e-03, 1.6481e-03, 1.6433e-03, 1.6217e-03, 1.6481e-03]
+
+calibration:
+  parameters:
+    - name: copper
+      path: reactions/oxidation catalysed by copper/law/k_ref
+      bounds: [0.1, 1.0e+5]
+      scale: log
+      prior: {center: 656.64, sd: 1.0}       # Huffman and Davidson; one decade on its log10

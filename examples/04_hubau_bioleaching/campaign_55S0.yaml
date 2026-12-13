@@ -1,0 +1,133 @@
+# Example 4, sensitivity of step A: campaign_55.yaml with the elemental sulfur oxidised
+# after 14 days of the test of Fig. 3 as an observation (config_N55_fig3_S0.yaml). The
+# stored calibration of step A is not replaced. What follows is the text of step A.
+#
+# Example 4, step A: the four tests at 55 degC in which a biomass developed, calibrated
+# together (Hubau et al., 2020): the two tests without inoculum and the test with the
+# consortium N55 compared with them (Fig. 9 and 10, 120 L/h of air, gene copies at day
+# 14), and the bioleaching test with N55 of Fig. 3 and 4 (60 L/h, cells counted over time,
+# Fig. S2). See README.md.
+# A simulation takes about 300 steps at the calibrated values; one that asks for more than
+# 3000 is given up (stiff points drawn far from the optimum).
+trials:
+  - {name: original, config: config_0Km_original.yaml, tspan: [0.0, 24.0], options: {reltol: 1.0e-4, maxiters: 3000}}
+  - {name: autoclaved, config: config_0Km_autoclaved.yaml, tspan: [0.0, 24.0], options: {reltol: 1.0e-4, maxiters: 3000}}
+  - {name: N55, config: config_N55.yaml, tspan: [0.0, 21.0], options: {reltol: 1.0e-4, maxiters: 3000}}
+  - {name: N55_fig3, config: config_N55_fig3_S0.yaml, tspan: [0.0, 14.0], options: {reltol: 1.0e-4, maxiters: 3000}}
+
+# One uncertainty per measured quantity for the three tests of Fig. 9 (same laboratory,
+# same reactor, same air flow). The acid, the cobalt and the iron of the test of Fig. 3
+# have their own groups: its acid consumption is 1.8 times that of the comparison test
+# with the same inoculum, a difference between tests that the model does not reproduce
+# and that must not inflate the shared uncertainties. The gene copies (three points) and
+# the cells (nine points) keep their given uncertainty, 0.3 on their log10: groups of
+# less than ten points.
+weighting: estimated
+uncertainty_groups:
+  Eh: ["original: Eh", "autoclaved: Eh", "N55: Eh", "N55_fig3: Eh"]
+  H: ["original: H", "autoclaved: H", "N55: H"]
+  H_fig3: ["N55_fig3: H"]
+  Co: ["original: Co", "autoclaved: Co", "N55: Co"]
+  Co_fig3: ["N55_fig3: Co"]
+  Fe: ["original: Fe", "autoclaved: Fe", "N55: Fe"]
+  Fe_fig3: ["N55_fig3: Fe"]
+  copies: ["original: copies", "autoclaved: copies", "N55: copies"]
+  cells: ["N55_fig3: cells"]
+  S0_oxidised: ["N55_fig3: S0_oxidised"]       # one point, given uncertainty
+
+parameters:
+  # Shared by the four tests: same ore, same temperature, same strain (Sb.
+  # thermosulfidooxidans B1 alone or dominant). The growth rate and the half-saturation
+  # have no unit of biomass.
+  - {name: growth_rate, bounds: [0.05, 10.0], targets: [{path: biology/mu_max}]}             # 1/day
+  - {name: half_saturation, bounds: [1.0e-6, 1.0e-2], targets: [{path: biology/Ks}]}          # mol/kg; sets the plateau of the potential
+  - {name: gangue, bounds: [0.03, 3.0], targets: [{path: solids/Gangue/dissolution/rate}]}
+  - {name: sulfide, bounds: [1.0e-3, 1.0], targets: [{path: solids/Pyrite/dissolution/k_ref}]}
+  - {name: goethite, bounds: [1.0e-5, 1.0e-1], targets: [{path: solids/Goethite/precipitation/k}]}
+  # Proper to a unit of biomass: activity at saturation and rate on the elemental sulfur,
+  # per gene copy (three tests) and per cell (test of Fig. 3). The yield is
+  # growth_rate / activity.
+  - name: activity              # mol Fe(II)/copy/day
+    bounds: [1.0e-13, 1.0e-9]
+    targets:
+      - {path: biology/activity, trial: original}
+      - {path: biology/activity, trial: autoclaved}
+      - {path: biology/activity, trial: N55}
+  - {name: activity_cell, bounds: [1.0e-16, 1.0e-11], targets: [{path: biology/activity, trial: N55_fig3}]}   # mol Fe(II)/cell/day
+  - name: sulfur_rate           # mol S/copy/day
+    bounds: [1.0e-17, 1.0e-10]
+    targets:
+      - {path: biology/solid_oxidation/sulfur oxidation/rate, trial: original}
+      - {path: biology/solid_oxidation/sulfur oxidation/rate, trial: autoclaved}
+      - {path: biology/solid_oxidation/sulfur oxidation/rate, trial: N55}
+  - {name: sulfur_rate_cell, bounds: [1.0e-19, 1.0e-12], targets: [{path: biology/solid_oxidation/sulfur oxidation/rate, trial: N55_fig3}]}   # mol S/cell/day
+  # Cobalt of the altered sulfides, mg per kg of ore, at most 0.08 % of their reconciled
+  # mass. The pyrite holds the rest of the cobalt of the ore (175 mg/kg) after the soluble
+  # fraction of each test, the altered sulfides and the fast carriers (9.637 mg/kg,
+  # example 3): its cobalt is the sum of the contributions of the parameters below.
+  - name: cobalt_altered
+    value: 21.44
+    bounds: [0.0, 35.5]
+    scale: linear
+    targets:
+      - {path: solids/FeS-alt/formula/Co, factor: 1.539728e-04}
+      - {path: solids/FeS-alt/formula/Fe, offset: 1.0, factor: -1.539728e-04}
+      - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Co+2, factor: 1.539728e-04}
+      - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+2, offset: 1.0, factor: -1.539728e-04}
+      - {path: solids/Pyrite/formula/Co, factor: -7.078510e-05}
+      - {path: solids/Pyrite/formula/Fe, factor: 7.078510e-05}
+  # Proper to each test.
+  # Initial biomass, copies in the reactor (2000 mL of pulp). Without inoculum it is free
+  # and sets the date at which the biomass appears (lower bound: 1e-3 copy). With the
+  # inoculum of the comparison test, a prior on its log10: 3.4e7 copies/mL at day 14 over
+  # the growth factor of the cells of Fig. S2 in 14 days (8.0), 4.2e6 copies/mL, within
+  # half a decade. The test of Fig. 3 starts from its counted cells (config_N55_fig3.yaml).
+  - name: biomass
+    per_trial: [original, autoclaved]
+    bounds: [1.0e-3, 1.0e+12]
+    targets: [{path: biology/biomass/initial}]
+  - name: biomass_N55
+    value: 8.4e+9
+    bounds: [1.0e+6, 1.0e+13]
+    prior: {center: 8.4e+9, sd: 0.5}
+    targets: [{path: biology/biomass/initial, trial: N55}]
+  # Fraction phi of the hydrogen sulfide of the acid pathway oxidised to elemental sulfur
+  # in the reactor, at 60 L/h of air (test of Fig. 3); 0 at 120 L/h (example 3).
+  - name: sulfur_acid_60
+    value: 0.2
+    bounds: [0.0, 1.0]
+    scale: linear
+    targets:
+      - {path: solids/FeS-alt/dissolution/acid/stoichiometry/S(alpha), trial: N55_fig3}
+      - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H2O, trial: N55_fig3}
+      - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H2S exported, trial: N55_fig3, offset: 1.0, factor: -1.0}
+  - name: soluble_cobalt      # fraction of the cobalt of the ore in solution at the start
+    per_trial: [original, autoclaved, N55, N55_fig3]
+    value: 0.2
+    bounds: [0.0, 0.5]
+    scale: linear
+    prior: {center: 0.192, sd_relative: 0.2}       # Fig. 5, N55 before inoculation, same medium
+    targets:
+      - {path: solution/recipe/CoSO4, factor: 3.299404e-04}
+      - {path: solids/Pyrite/formula/Co, offset: 1.17052366e-02, factor: -1.238739e-02, minimum: 0.0}
+      - {path: solids/Pyrite/formula/Fe, offset: 0.98829476, factor: 1.238739e-02}
+  - name: soluble_iron        # fraction of the iron of the ore in solution at the start
+    per_trial: [original, autoclaved, N55, N55_fig3]
+    value: 0.096
+    bounds: [0.06, 0.5]
+    scale: linear
+    prior: {center: 0.096, sd_relative: 0.2}       # Fig. 5, N55 before inoculation
+    targets:
+      - {path: solution/recipe/FeSO4, factor: 1.498141e-01}
+  # Part of the soluble iron that is ferric at the start, as a fraction of the iron of the
+  # ore: it sets the first potential of each test. It adds to the ferric iron of the 200 mL
+  # brought at the start (solution at 1 g/L, or inoculum), and is taken from the ferrous
+  # iron, which stays positive: its upper bound is below the lower bound of soluble_iron.
+  - name: ferric_iron
+    per_trial: [original, autoclaved, N55, N55_fig3]
+    value: 0.01
+    bounds: [0.0, 0.059]
+    scale: linear
+    targets:
+      - {path: solution/recipe/Fe2(SO4)3, offset: 0.000930831, factor: 7.490705e-02}
+      - {path: solution/recipe/FeSO4, factor: -1.498141e-01, minimum: 0.0}

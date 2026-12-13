@@ -1,0 +1,70 @@
+# Example 2: precipitation of a jarosite with four end members (K, Na, NH4, H3O) as an
+# ideal solid solution, from an acid ferric sulfate solution at 42 degC.
+#
+# Species are designated by their Thermoddem names. Times are in minutes.
+
+database: data/thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+solvent: H2O
+activity_model: bdot
+logk_source: polynomial
+temperature: 315.15          # K
+
+# Ferric iron only: no redox reaction in this example.
+components: [H2O, H+, SO4-2, Fe+3, K+, Na+, NH4+]
+
+solids:
+  - name: Jarosite
+    solid_solution:
+      end_members: [Jarosite(K), Jarosite(Na), Jarosite(NH4), Jarosite(H)]
+      mixing: ideal
+    initial: 0
+    # Arbitrary kinetic parameters: they set the path, not the final state.
+    precipitation:
+      law: nucleation
+      k: 2.0e-4              # mol/kg of water/min
+      order: 1
+      omega_crit: 10.0       # total saturation at which the phase appears
+      t_induction: 240.0     # min
+      induction_width: 60.0  # min
+      ions: 6
+
+# The potassium end member keeps the constant of Thermoddem. The others are anchored on
+# it: they take its temperature dependence, shifted by a constant.
+logk_overrides:
+  - species: Jarosite(Na)
+    reaction: "Jarosite(Na) + 6 H+ = Na+ + 3 Fe+3 + 2 SO4-2 + 6 H2O"
+    log_k: -7.05
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 3.94 (Gaboreau and Vieillard, 2004, Table 2)"
+  - species: Jarosite(H)
+    reaction: "Jarosite(H) + 5 H+ = 3 Fe+3 + 2 SO4-2 + 7 H2O"
+    log_k: -7.16
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 3.83 (Gaboreau and Vieillard, 2004, Table 2)"
+  - species: Jarosite(NH4)
+    reaction: "Jarosite(NH4) + 6 H+ = NH4+ + 3 Fe+3 + 2 SO4-2 + 6 H2O"
+    log_k: -8.25
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 2.74 (Gaboreau and Vieillard, 2004, Table 2)"
+
+# Acid ferric sulfate solution, in mol per kg of water: undersaturated at the start.
+# Sulfuric acid is given as an amount, not through a target pH, so that the totals are
+# those of the reference run.
+solution:
+  water_mass: 1.0
+  recipe:
+    Fe2(SO4)3: 0.03
+    K2SO4: 0.005
+    Na2SO4: 0.01
+    (NH4)2SO4: 0.025
+    H2SO4: 0.2
+
+# Partial neutralisation with sodium hydroxide over the first 12 hours: the solution
+# becomes supersaturated and the jarosite appears.
+reactor:
+  feeds:
+    - name: neutralisation
+      reagent: NaOH
+      trigger: {type: curve, times: [0.0, 720.0], amounts: [0.0, 0.3]}
+
+solver: {formulation: mass_matrix, method: Rodas5P, rtol: 1.0e-6}

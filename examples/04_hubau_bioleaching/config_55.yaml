@@ -1,0 +1,75 @@
+# Example 4, tests at 55 degC in the nutrient medium 0Km (Hubau et al., 2020, Fig. 3, 9 and
+# 10): common part of the four tests where a biomass developed. The chemistry is that of
+# example 3 with the reconciled masses (config_G_bio_carriers_reconciled.yaml); the values
+# marked "example 3" are its calibrated optimum. See README.md.
+extends: ../03_hubau_abiotic_leaching/config_G_bio_carriers_reconciled.yaml
+
+components: [H2O, H+, SO4-2, Fe+2, Fe+3, K+, Na+, Mg+2, Co+2, Ca+2, NH4+, H2PO4-]
+
+# Medium 0Km: (NH4)2SO4 3.70 g/L, H3PO4 0.80 g/L, MgSO4.7H2O 0.52 g/L, KOH 0.48 g/L (one
+# litre taken as one kg of water). The soluble iron and cobalt of the ore are parameters
+# of each test (campaign_55.yaml).
+solution:
+  recipe:
+    FeSO4: 0.0143822           # 9.6 % of the iron of the ore (Fig. 5, N55); its ferric part is a parameter
+    CoSO4: 0.0000633488        # 19.2 % of the cobalt of the ore (Fig. 5, N55)
+    (NH4)2SO4: 0.0280010
+    H3PO4: 0.00816360
+    MgSO4: 0.00210976
+    KOH: 0.00855524
+
+solids:
+  - name: Gangue
+    dissolution: {rate: 0.2634}                 # example 3; calibrated
+  - name: FeS-alt
+    formula: {Fe: 0.99669887, Co: 0.00330113, S: 1}      # 21.44 mg/kg of cobalt; calibrated
+    dissolution:
+      - name: acid
+        k_ref: 7.972                            # example 3
+        # phi = 0 (example 3): all the sulfur leaves as hydrogen sulfide.
+        stoichiometry: {Fe+2: 0.99669887, Co+2: 0.00330113, S(alpha): 0.0, H2O: 0.0, H2S exported: 1.0}
+      - name: ferric
+        k_ref: 1.0e-4                           # example 3
+  - name: Pyrite
+    dissolution: {k_ref: 0.01877}               # example 3; calibrated
+  - name: Goethite
+    precipitation: {k: 0.002933}                # example 3; calibrated
+  - name: Other Co carriers
+    initial: {amount: 3.49520e-5}               # 9.637 mg/kg, example 3
+    dissolution: {k_ref: 227.7}                 # example 3
+  # Gypsum reconciled with the chemical analysis: 32.95 g/kg of ore (QEMSCAN 27.0).
+  - name: Gypsum
+    initial: {amount: 0.040906}
+  # Elemental sulfur of the ore (8 330 mg/kg, table 1): a substrate of the biomass and a
+  # source of acid. Declared by its formula: the redox is decoupled.
+  - name: S(alpha)
+    formula: {S: 1}
+    molar_volume: 15.5e-6
+    initial: {amount: 0.055535}
+
+reactions:
+  - name: oxidation by oxygen
+    law: {k_ref: 1.62}                          # acidity factor 5.0, example 3
+
+# Biomass counted in gene copies (the unit of the measurements of these tests), a state of
+# the model: Monod kinetics on the nominal ferrous iron. The growth rate `mu_max` and the
+# half-saturation `Ks` do not depend on the unit of the biomass and are shared with the
+# test counted in cells (config_N55_fig3.yaml); `activity` is the ferrous iron oxidised
+# per copy and per day at saturation, and the yield is `mu_max / activity`. The same
+# biomass oxidises the elemental sulfur (Sb. thermosulfidooxidans, the only strain
+# detected, oxidises iron and sulfur).
+biology:
+  mu_max: 1.5                 # 1/day; calibrated
+  activity: 3.2e-12           # mol Fe(II)/copy/day; calibrated (2.4e-11 in example 3)
+  yield: null                 # mu_max / activity
+  Ks: 1.0e-3                  # mol/kg; calibrated (sets the plateau of the potential)
+  decay: 0.0                  # 1/day; a shared decay was tested and not kept (README.md)
+  # Without inoculum the initial biomass sets the date at which the biomass appears: the
+  # autoclaved ore is sterile at the start and the authors do not exclude a contamination;
+  # nothing is measured before day 14. The model has no lag phase.
+  biomass: {profile: null, initial: 3.0e+2}     # copies in the reactor; calibrated per test
+  solid_oxidation:
+    - name: sulfur oxidation
+      solid: S(alpha)
+      reaction: {S(alpha): -1, H2O: -1, SO4-2: 1, H+: 2}
+      rate: 3.0e-14           # mol of sulfur per copy and per day; calibrated

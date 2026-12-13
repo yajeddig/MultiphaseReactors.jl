@@ -1,0 +1,9 @@
+# Example 4, step B: see config_B_cu.yaml. Form of the biomass: constant from the start at the gene copy number
+# measured at day 24 (config_B_constant.yaml).
+extends: config_B_cu.yaml
+
+biology:
+  biomass:
+    profile:
+      times: [0.0, 24.0]
+      values: [1.14e+09, 1.14e+09]

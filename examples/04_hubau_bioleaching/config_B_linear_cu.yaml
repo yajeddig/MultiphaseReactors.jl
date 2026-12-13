@@ -1,0 +1,9 @@
+# Example 4, step B: see config_B_cu.yaml. Form of the biomass: linear from zero at the start to the two
+# gene copy numbers measured (config_B_linear.yaml).
+extends: config_B_cu.yaml
+
+biology:
+  biomass:
+    profile:
+      times: [0.0, 14.0, 24.0]
+      values: [0.0, 4.6e+08, 1.14e+09]

@@ -1,0 +1,41 @@
+# Example 6: the eight conditions of the pure system of Ossorio et al. (2017), with one
+# law of nucleation and growth of gypsum for all of them, calibrated on the induction
+# times alone. This is a variant, not the main calibration: induction times do not
+# separate the nucleation from the growth. See README.md.
+trials:
+  - {name: 50mM_4C, config: induction_50mM_4C.yaml, tspan: [0.0, 20000.0]}
+  - {name: 50mM_12C, config: induction_50mM_12C.yaml, tspan: [0.0, 20000.0]}
+  - {name: 50mM_21C, config: induction_50mM_21C.yaml, tspan: [0.0, 20000.0]}
+  - {name: 50mM_30C, config: induction_50mM_30C.yaml, tspan: [0.0, 20000.0]}
+  - {name: 50mM_40C, config: induction_50mM_40C.yaml, tspan: [0.0, 20000.0]}
+  - {name: 75mM_21C, config: induction_75mM_21C.yaml, tspan: [0.0, 2000.0]}
+  - {name: 100mM_21C, config: induction_100mM_21C.yaml, tspan: [0.0, 2000.0]}
+  - {name: 150mM_21C, config: induction_150mM_21C.yaml, tspan: [0.0, 2000.0]}
+
+# One group for the eight induction times: with less than 10 points, their uncertainties
+# are kept as given.
+weighting: estimated
+uncertainty_groups:
+  induction: ["50mM_4C: t_ind", "50mM_12C: t_ind", "50mM_21C: t_ind", "50mM_30C: t_ind", "50mM_40C: t_ind", "75mM_21C: t_ind", "100mM_21C: t_ind", "150mM_21C: t_ind"]
+
+parameters:
+  # Calibrated. Prefactor of the nucleation, crystals per kg of water per second at
+  # 21 degC: induction times see it through A_n k_g^3 only, so that its value goes with
+  # that of k_g below.
+  - {name: A_n, bounds: [1.0e2, 1.0e26], targets: [{path: solids/Gypsum/precipitation/A_n}]}
+  # Calibrated. Barrier of the nucleation at 21 degC, on the logarithm of the saturation
+  # ratio.
+  - {name: B_n, bounds: [0.5, 300.0], targets: [{path: solids/Gypsum/precipitation/B_n}]}
+  # Calibrated. Activation energy of the prefactor, J/mol: induction times see
+  # Ea_n + 3 Ea_g only, so that its value goes with that of Ea_g below.
+  - {name: Ea_n, bounds: [0.0, 6.0e5], scale: linear, targets: [{path: solids/Gypsum/precipitation/Ea_n}]}
+  # Fixed at the values of the configurations, whatever they are: growth constant,
+  # mol/m2/s at 21 degC, and its activation energy, J/mol. The script moves them to show
+  # what the induction times cannot tell.
+  - {name: k_g, bounds: [1.0e-8, 1.0e-1], calibrate: false, targets: [{path: solids/Gypsum/precipitation/k_g}]}
+  - {name: Ea_g, bounds: [0.0, 1.5e5], scale: linear, calibrate: false, targets: [{path: solids/Gypsum/precipitation/Ea_g}]}
+  # Fixed at the values of the configurations: order of the growth, and fraction of the
+  # gypsum that can form at which the induction time is read. The script moves them as
+  # sensitivities.
+  - {name: order, bounds: [1.0, 3.0], scale: linear, calibrate: false, targets: [{path: solids/Gypsum/precipitation/order}]}
+  - {name: threshold, bounds: [0.005, 0.2], calibrate: false, targets: [{path: observations/series/t_ind/operator/threshold}]}

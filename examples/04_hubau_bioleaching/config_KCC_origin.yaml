@@ -1,0 +1,9 @@
+# Example 4, step 4, sensitivity to the reading of the acid curve of the test at 42 degC:
+# the curve starts at 0, the value of the point read at the origin of the axes, instead of
+# 0.47 mol/kg (config_KCC.yaml). See README.md.
+extends: config_KCC.yaml
+
+observations:
+  series:
+    - name: H
+      operator: {scale: 9.357163, offset: 0.0}

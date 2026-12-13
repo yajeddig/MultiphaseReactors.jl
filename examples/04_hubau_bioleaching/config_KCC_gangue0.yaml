@@ -1,0 +1,7 @@
+# Example 4, step 4, sensitivity to the activation energy of the gangue, fixed at 22 kJ/mol
+# in config_T.yaml: here 0 kJ/mol. See README.md.
+extends: config_KCC.yaml
+
+solids:
+  - name: Gangue
+    dissolution: {Ea: 0.0}

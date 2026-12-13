@@ -1,0 +1,51 @@
+# Verification cases computed with PHREEQC. Read by tools/phreeqc/generate_fixtures.py
+# (which writes one <case>.toml file per case next to this file) and by the tests.
+#
+# Each solution is a list of lines of a PHREEQC SOLUTION block, in mol/kg of water.
+# Elements with several oxidation states are entered by valence state, so that PHREEQC
+# does not redistribute them: the redox couples are decoupled, as in the package.
+
+[sulfuric_acid]
+description = "Sulfuric acid solutions, 0.001 to 1 mol/kg"
+components = ["H2O", "H+", "SO4-2"]
+species = ["HSO4-", "OH-"]
+minerals = []
+gases = []
+temperatures = [25.0, 42.0, 60.0]
+
+[sulfuric_acid.solutions]
+"0.001" = ["pH 2 charge", "S(6) 0.001"]
+"0.01" = ["pH 2 charge", "S(6) 0.01"]
+"0.1" = ["pH 1 charge", "S(6) 0.1"]
+"0.5" = ["pH 1 charge", "S(6) 0.5"]
+"1.0" = ["pH 1 charge", "S(6) 1.0"]
+
+[carbonates]
+description = "Sodium and calcium carbonate solutions"
+components = ["H2O", "H+", "HCO3-", "Na+", "Ca+2"]
+species = ["Ca(HCO3)+", "CaCO3", "CaOH+", "CO2", "CO3-2", "NaCO3-", "NaHCO3", "NaOH", "OH-"]
+minerals = ["Calcite", "Aragonite"]
+gases = ["CO2(g)"]
+temperatures = [25.0, 42.0, 60.0]
+
+[carbonates.solutions]
+"NaHCO3 0.01" = ["pH 8 charge", "Na 0.01", "C(4) 0.01"]
+"Na2CO3 0.05" = ["pH 11 charge", "Na 0.1", "C(4) 0.05"]
+"NaHCO3 0.5" = ["pH 8 charge", "Na 0.5", "C(4) 0.5"]
+"Ca(HCO3)2 0.001" = ["pH 7 charge", "Ca 0.001", "C(4) 0.002"]
+"CO2 0.02 + NaHCO3 0.002 + Ca 0.0005" = ["pH 6 charge", "Na 0.002", "Ca 0.0005", "C(4) 0.023"]
+
+[fe_so4]
+description = "Acid ferrous and ferric sulfate solutions with K, Na, NH4 and Ca, pH 1.5"
+components = ["H2O", "H+", "SO4-2", "Fe+2", "Fe+3", "K+", "Na+", "NH4+", "Ca+2"]
+species = ["NH3", "CaOH+", "CaSO4", "Fe(OH)4-", "Fe2(OH)2+4", "FeHSO4+", "FeHSO4+2", "FeO", "FeO+", "FeOH+", "FeOH+2", "FeSO4+", "FeSO4", "HFeO2", "HFeO2-", "HSO4-", "KOH", "KSO4-", "NaOH", "NaSO4-", "OH-"]
+minerals = ["Gypsum", "Jarosite(K)", "Jarosite(Na)", "Jarosite(NH4)", "Jarosite(H)"]
+gases = []
+temperatures = [25.0, 42.0, 60.0]
+
+[fe_so4.solutions]
+"x0.1" = ["pH 1.5", "S(6) 0.1 charge", "Fe(2) 0.005", "Fe(3) 0.002", "K 0.001", "Na 0.002", "N(-3) 0.002", "Ca 0.0005"]
+"x0.3" = ["pH 1.5", "S(6) 0.1 charge", "Fe(2) 0.015", "Fe(3) 0.006", "K 0.003", "Na 0.006", "N(-3) 0.006", "Ca 0.0015"]
+"x1" = ["pH 1.5", "S(6) 0.1 charge", "Fe(2) 0.05", "Fe(3) 0.02", "K 0.01", "Na 0.02", "N(-3) 0.02", "Ca 0.005"]
+"x3" = ["pH 1.5", "S(6) 0.1 charge", "Fe(2) 0.15", "Fe(3) 0.06", "K 0.03", "Na 0.06", "N(-3) 0.06", "Ca 0.015"]
+"x6" = ["pH 1.5", "S(6) 0.1 charge", "Fe(2) 0.3", "Fe(3) 0.12", "K 0.06", "Na 0.12", "N(-3) 0.12", "Ca 0.03"]

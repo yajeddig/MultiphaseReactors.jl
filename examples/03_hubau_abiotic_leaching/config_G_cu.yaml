@@ -1,0 +1,43 @@
+# Example 3, variant G with an oxidation of ferrous iron catalysed by dissolved copper
+# instead of a biological term: see config.yaml.
+extends: config.yaml
+
+# Oxidation of ferrous iron by oxygen catalysed by dissolved copper, added to the
+# uncatalysed law: r = k [Fe(II)] [Cu]^n.
+# n = 1 and the constant are those of Huffman and Davidson (1956, J. Am. Chem. Soc. 78,
+# 4836): rate 4 k9 [Fe(II)] [Cu(II)] with k9 = 1.9e-3 /M/s, hence 7.6e-3 /M/s or
+# 656.64 kg/mol/day, measured at 30.5 degC only, with at most 1.1e-5 mol/L of copper and
+# 1 mmol/L of iron, in sulfuric acid and sodium sulfate. The constant is calibrated, with
+# a prior centred on this value and one decade wide (no activation energy is published).
+# Limits: the law has no order in oxygen and no inhibition by ferric iron (Wermink et al.,
+# 2019, report a negative apparent order in ferric iron at high copper): it is an upper
+# bound. The copper of this test, 1.0 to 1.65 mmol/kg, is a hundred times above the range
+# of Huffman and Davidson and 10 to 300 times below that of Wermink et al. (16 to
+# 500 mmol/L, 50 to 90 degC): the simulation warns about it at each run.
+#
+# Copper is not a component of the model: its concentration is imposed from the yield
+# measured in this test (Hubau et al., 2020, Fig. 10A), times the copper of the ore
+# (1 370 mg/kg, table 1) and the mass of ore, over the mass of liquid.
+reactions:
+  - name: oxidation catalysed by copper
+    stoichiometry: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+    open: true                # the oxygen comes from the gas
+    law:
+      type: generic
+      k_ref: 656.64           # kg/mol/day
+      nominal: [{components: [Fe+2], order: 1}]
+      imposed:
+        - name: Cu
+          order: 1.0
+          domain: [0.0, 1.1e-5]       # mol/kg, Huffman and Davidson (1956)
+          profile:
+            times: [0.08, 0.96, 1.81, 2.88, 3.97, 6.88, 7.66, 8.64, 9.68, 10.67, 13.78, 14.95, 15.92, 16.77, 17.92, 20.92, 21.78, 22.79, 23.7]
+            values: [4.4556e-04, 1.0133e-03, 1.1402e-03, 1.3103e-03, 1.4013e-03, 1.4876e-03, 1.4948e-03, 1.5235e-03, 1.5091e-03, 1.5355e-03, 1.5259e-03, 1.6265e-03, 1.6121e-03, 1.6601e-03, 1.6601e-03, 1.6481e-03, 1.6433e-03, 1.6217e-03, 1.6481e-03]
+
+calibration:
+  parameters:
+    - name: copper
+      path: reactions/oxidation catalysed by copper/law/k_ref
+      bounds: [0.1, 1.0e+5]
+      scale: log
+      prior: {center: 656.64, sd: 1.0}       # Huffman and Davidson; one decade on its log10

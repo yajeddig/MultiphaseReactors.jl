@@ -1,0 +1,55 @@
+# Mineralogy of the cobalt-bearing pyrite tailings of Mäkinen et al. (2020), to be
+# reconciled with their chemical analysis by `reconcile_mineralogy`. Contents in g per kg
+# of tailings.
+#
+# - `prior`: mineralogy of table 1 (wt% times 10). Its uncertainty is not published: 30 %
+#   relative is ASSUMED. The 6.7 % of unclassified material have no composition: they are
+#   not in the file.
+# - `analysis`: table 2. Its uncertainties are not published: 5 % relative is ASSUMED, to
+#   which a floor of 5 % relative is added for the compositions (ASSUMED): the minerals do
+#   not have exactly the compositions below. Only the total sulfur is analysed: sulfide and
+#   sulfate are not told apart.
+# - Not equations:
+#     * Co: the pyrite holds most of it in its lattice (1 to 3 % in some grains), the
+#       composition of the cobalt pentlandite is not published. Its share between the two
+#       is a parameter of the model, not a result of the reconciliation;
+#     * Ni: the pentlandite of table 1 holds a tenth of it at most; its other carriers are
+#       not reported;
+#     * Si, Al, K, Na: silicates, outside the model. No mineral of table 1 holds the
+#       potassium.
+# - Compositions: ideal formulas (ASSUMED), with
+#     * the cobalt pentlandite as Co9S8 and the pentlandite as Fe4.5Ni4.5S8;
+#     * the oxidised iron sulfide, whose composition is not published, as an iron
+#       oxyhydroxide with 44 % of iron and no sulfur (ASSUMED);
+#     * the iron sulfate as FeSO4.H2O (ASSUMED);
+#     * the plagioclase as An60 (ASSUMED).
+# - The last mineral has no prior: the chalcopyrite of table 1 holds less than a tenth of
+#   the copper analysed. The rest is put in a copper sulfide, CuS (ASSUMED; `exclude` it to
+#   reconcile the mineralogy alone). Copper is not in the model.
+database: ../../thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+prior_relative_sd: 0.3
+composition_relative_sd: 0.05
+analysis:
+  S: {value: 436.0, sd_relative: 0.05}
+  Fe: {value: 356.0, sd_relative: 0.05}
+  Zn: {value: 44.6, sd_relative: 0.05}
+  Ca: {value: 11.3, sd_relative: 0.05}
+  Mg: {value: 7.32, sd_relative: 0.05}
+  Cu: {value: 4.08, sd_relative: 0.05}
+minerals:
+  - {name: Pyrite, prior: 675.0, formula: {Fe: 1, S: 2}}
+  - {name: Pyrrhotite, prior: 56.0, formula: {Fe: 7, S: 8}}
+  - {name: Sphalerite, prior: 49.0, formula: {Zn: 1, S: 1}}
+  - {name: Oxidised iron sulfide, prior: 25.0, composition: {Fe: 0.44}}
+  - {name: Cobalt pentlandite, prior: 7.0, formula: {Co: 9, S: 8}}
+  - {name: Pentlandite, prior: 1.0, formula: {Fe: 4.5, Ni: 4.5, S: 8}}
+  - {name: Chalcopyrite, prior: 1.0, formula: {Cu: 1, Fe: 1, S: 2}}
+  - {name: Iron sulfate, prior: 1.0, formula: {Fe: 1, S: 1, O: 5, H: 2}}
+  - {name: Calcite, prior: 12.0, formula: {Ca: 1, C: 1, O: 3}}
+  - {name: Dolomite, prior: 7.0, formula: {Ca: 1, Mg: 1, C: 2, O: 6}}
+  - {name: Tremolite, prior: 20.0, formula: {Ca: 2, Mg: 5, Si: 8, O: 24, H: 2}}
+  - {name: Talc, prior: 4.0, formula: {Mg: 3, Si: 4, O: 12, H: 2}}
+  - {name: Quartz, prior: 56.0, formula: {Si: 1, O: 2}}
+  - {name: Albite, prior: 2.0, formula: {Na: 1, Al: 1, Si: 3, O: 8}}
+  - {name: Plagioclase, prior: 2.0, formula: {Na: 0.4, Ca: 0.6, Al: 1.6, Si: 2.4, O: 8}}
+  - {name: Unreported copper sulfide, formula: {Cu: 1, S: 1}}

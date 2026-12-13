@@ -1,0 +1,230 @@
+# Example 3: leaching of the Sotkamo secondary ore at 55 degC, without inoculum and
+# without nutrients (Hubau et al., 2020, test in acidified water, Fig. 9 and 10C-D).
+# Variant G: goethite is the sink of ferric iron. The other variants extend this file.
+#
+# Species are designated by their Thermoddem names. Times are in days. The hypotheses
+# behind every number are in README.md.
+
+database: data/thermoddem/xml_thermoddem_lvl2_no-org_10jul26.xml
+solvent: H2O
+activity_model: bdot
+logk_source: polynomial
+temperature: 328.15          # K
+
+components: [H2O, H+, SO4-2, Fe+2, Fe+3, K+, Na+, Mg+2, Co+2, Ca+2]
+redox_couple: [Fe+3, Fe+2]
+
+# 2 L of pulp at 10 % w/w, ore density 2.8 kg/L (assumed): 0.21374 kg of ore.
+solution:
+  water_mass: 1.92366        # kg, with the 200 mL of ferric solution
+  recipe:                     # mol per kg of water
+    FeSO4: 0.0227771       # soluble iron of the altered sulfides, first measured point
+    Fe2(SO4)3: 0.000930831  # 200 mL at 1 g/L of Fe(III)
+    CoSO4: 0.000106571     # 32.3 % of the cobalt at once, first measured point
+  pH: {target: 1.7, adjust_with: H2SO4}
+
+solids:
+  - name: Gangue              # acid-consuming gangue as MgO equivalent, 1.01 mol/kg of ore
+    formula: {Mg: 1, O: 1}
+    molar_volume: 11.25e-6
+    initial: {amount: 0.215878}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution: {law: constant, rate: 0.35}          # mol/m2/day, calibrated
+  # Altered iron sulfides (FeS-alt, 11.97 % of the ore): iron oxyhydroxysulfates with
+  # residual sulfide. Their sulfide is the sulfide sulfur of the ore (26.1 g/kg) less that
+  # of the pyrite, pyrrhotite, sphalerite and chalcopyrite: 0.0695 mol, taken as FeS.
+  # Soluble in acid, they dissolve by two pathways on the same surface: by the acid and by
+  # ferric iron (FeS + 2 Fe+3 -> 3 Fe+2 + S0, from the balance). The acid releases hydrogen
+  # sulfide: a fraction phi of it is oxidised at once to elemental sulfur by oxygen, the
+  # rest leaves with the air (120 L/h at 55 degC; the article reports a release of H2S):
+  #     FeS + 2 H+ + phi/2 O2 -> Fe+2 + phi S0 + phi H2O + (1 - phi) H2S
+  # phi is the parameter `sulfur_acid` of the calibration; the coefficients below are
+  # those for phi = 0.5.
+  # They carry part of the cobalt: parameter `cobalt` of the calibration, 0 to 96 mg per kg
+  # of ore (microprobe bounds of the article), the rest being in the pyrite. The formulas
+  # below are those for 48 mg/kg.
+  - name: FeS-alt
+    formula: {Fe: 0.997495, Co: 0.002505, S: 1}
+    molar_volume: 18.2e-6
+    initial: {amount: 0.0695}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution:
+      - name: acid
+        law: generic
+        k_ref: 1.0              # mol/m2/day per unit of activity of H+, calibrated
+        activities: {H+: 1.0}   # order assumed; the pH is constant in this test
+        stoichiometry: {FeS-alt: -1, H+: -2, Fe+2: 0.997495, Co+2: 0.002505, S(alpha): 0.5, H2O: 0.5, H2S exported: 0.5}
+        open: true              # the oxygen comes from the gas
+      - name: ferric
+        law: nominal_ratio
+        k_ref: 0.01             # mol/m2/day at a nominal ratio of one, calibrated
+        order: 0.57             # as for the pyrite, for want of data
+        coproducts: {S(alpha): 1.0}
+  # Hydrogen sulfide carried away by the air: an inert pseudo-solid that only counts what
+  # has left, so that the balances close. Provisional, until the gas phase exists.
+  - name: H2S exported
+    formula: {H: 2, S: 1}
+    molar_volume: 1.0e-6        # not used: the solid has no surface and no reaction of its own
+    initial: {amount: 0.0}
+  - name: Pyrite              # 2.45 % of the ore; carries the rest of the cobalt
+    formula: {Fe: 0.994144, Co: 0.005856, S: 2}
+    molar_volume: 23.94e-6
+    initial: {amount: 0.043646}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution:
+      law: nominal_ratio
+      k_ref: 0.03             # mol/m2/day at a nominal ratio of one, calibrated
+      order: 0.57             # Bouffard et al. (2006)
+      # Domain of the law of Bouffard et al.: 45 to 75 degC, Fe(III)/Fe(II) from 10 to 300.
+      domain: {ratio: [10.0, 300.0], temperature: [318.15, 348.15]}
+      coproducts: {S(alpha): 0.72}                    # sulfate yield 0.64 (Bouffard et al.: 0.64 +/- 0.02)
+  - name: Ore jarosite (K)    # 11.21 % of the ore, K0.6(H3O)0.4 (assumed)
+    mineral: Jarosite(K)
+    initial: {amount: 0.0291738}
+  - name: Ore jarosite (H3O)
+    mineral: Jarosite(H)
+    initial: {amount: 0.0194492}
+  - name: Ore jarosite
+    solid_solution: {members: [Ore jarosite (K), Ore jarosite (H3O)], mixing: ideal}
+    precipitation: {law: nucleation, k: 1.0e-3, ions: 6}       # mol/kg/day, slow, fixed
+  - name: New jarosite (K)
+    mineral: Jarosite(K)
+  - name: New jarosite (H3O)
+    mineral: Jarosite(H)
+  - name: New jarosite (Na)
+    mineral: Jarosite(Na)
+  - name: New jarosite
+    solid_solution: {members: [New jarosite (K), New jarosite (H3O), New jarosite (Na)], mixing: ideal}
+    precipitation: {law: nucleation, k: 1.0e-3, ions: 6, omega_crit: 2.0}
+  # Iron oxides and carbonates of the ore (Fe-Ox/CO3, 2.69 %), taken as goethite: 0.0647 mol
+  # at the start. Above saturation the goethite grows (constant calibrated); below, it
+  # dissolves with the constant of Palandri and Kharaka (2004, neutral mechanism,
+  # log k = -7.94 mol/m2/s at 25 degC, 86.5 kJ/mol) on the geometric surface of the
+  # initial grains (0.0344 m2 for spheres of 235 micrometres).
+  # Iron oxides and carbonates of the ore (Fe-Ox/CO3, 2.69 %), taken as goethite: 0.0647 mol
+  # at the start. Above saturation the goethite grows (constant calibrated); below, it
+  # dissolves with the constant of Palandri and Kharaka (2004, neutral mechanism,
+  # log k = -7.94 mol/m2/s at 25 degC, 86.5 kJ/mol) on the geometric surface of the
+  # initial grains (0.0344 m2 for spheres of 235 micrometres).
+  - name: Goethite
+    initial: {amount: 0.064710}
+    precipitation:
+      law: nucleation
+      k: 1.0e-3               # mol/kg/day, calibrated
+      ions: 4
+      dissolution: {law: tst, k_ref: 3.411e-5, Ea: 86500.0, T_ref: 298.15}    # mol/day
+  # Gypsum of the ore (2.70 %): 0.0335 mol, at equilibrium with the solution.
+  - name: Gypsum
+    initial: {amount: 0.033519}
+    precipitation: {law: fast_equilibrium, k: 10.0}
+
+# End members anchored on Jarosite(K) of Thermoddem (Gaboreau and Vieillard, 2004).
+logk_overrides:
+  - species: Jarosite(H)
+    reaction: "Jarosite(H) + 5 H+ = 3 Fe+3 + 2 SO4-2 + 7 H2O"
+    log_k: -7.16
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 3.83 (Gaboreau and Vieillard, 2004, Table 2)"
+  - species: Jarosite(Na)
+    reaction: "Jarosite(Na) + 6 H+ = Na+ + 3 Fe+3 + 2 SO4-2 + 6 H2O"
+    log_k: -7.05
+    relative_to: Jarosite(K)
+    source: "Jarosite(K) of Thermoddem + 3.94 (Gaboreau and Vieillard, 2004, Table 2)"
+
+reactions:
+  # Wermink and Versteeg (2017, part 2): r = k [Fe(II)]^2 pO2, k = 1.61 exp(-62100/RT)
+  # m3/kmol/Pa/s. Under air saturated with water at 55 degC (pO2 = 0.177 atm) the
+  # published constant is 0.325235 kg/mol/day. k_ref is this value times an acidity
+  # factor, calibrated between 1 and 20 with a prior centred on 8.5: the abiotic oxidation
+  # measured in a reactor of the same type (Hubau, 2019, table 22: 61 mg/L/h at 40 degC
+  # and 9 g/L of Fe(II)) over what the law gives there (7.1 mg/L/h).
+  - name: oxidation by oxygen
+    stoichiometry: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+    open: true                # the oxygen comes from the gas and is counted as an input
+    law:
+      type: nominal_mass_action
+      k_ref: 2.7645
+      Ea: 62100.0
+      T_ref: 328.15
+      orders: [{components: [Fe+2], order: 2}]
+
+reactor:
+  feeds:
+    - name: pH_control
+      reagent: H2SO4
+      # Continuous regulation: no event, so that the simulated curves vary smoothly with
+      # the parameters. Time constant of 0.01 day (14 minutes).
+      trigger: {type: proportional, variable: pH, setpoint: 1.70, time_constant: 0.01}
+
+solver: {formulation: mass_matrix, method: Rodas5P, rtol: 1.0e-6}
+
+# Measured data: outside the package. The environment variable MULTIPHASEREACTORS_DATA
+# takes precedence over `directory`.
+observations:
+  directory: data/experiments/hubau2020/donnees
+  metadata: ../metadata.yaml
+  series:
+    - name: Eh                # mV
+      file: fig9_abiotiques_Eh_consommation_H.csv
+      series: Eh_abiotique_eau_acidifiee
+      operator: {type: nernst, scale: 1000}
+    - name: H                 # mmol of H+: 94.5 at the first point, then the acid of the regulation
+      file: fig9_abiotiques_Eh_consommation_H.csv
+      series: H_abiotique_eau_acidifiee
+      operator: {type: reagent_added, controller: pH_control, scale: 2000, offset: 94.5}
+    - name: Co                # yield in %: dissolved cobalt over the 0.000634697 mol of the ore
+      file: fig10CD_abiotiques_Co_Fe.csv
+      series: Co_rendement_abiotique_eau_acidifiee
+      operator: {type: total_concentration, components: [Co+2], per: reactor, scale: 157556}
+    - name: Fe                # mg/L, one litre of solution taken as one kg of water
+      file: fig10CD_abiotiques_Co_Fe.csv
+      series: Fe_abiotique_eau_acidifiee
+      operator: {type: total_concentration, components: [Fe+2, Fe+3], scale: 55847.0}
+    - name: S0                # mmol of elemental sulfur formed at day 24 (Fig. 11 and table 1)
+      file: fig11_S0_forme_eau_acidifiee.csv
+      series: S0_forme_abiotique_eau_acidifiee
+      operator: {type: solid_amount, solid: S(alpha), scale: 1000}
+      uncertainty: 10.0       # 13 % on the initial and on the final sulfur (table 1)
+
+calibration:
+  # One uncertainty per measured quantity, estimated from the residuals; the reading
+  # error of the figures (metadata.yaml) is its floor.
+  weighting: estimated
+  parameters:
+    - {name: gangue, path: solids/Gangue/dissolution/rate, bounds: [0.03, 3.0], scale: log}
+    - name: acidity
+      path: reactions/oxidation by oxygen/law/k_ref
+      bounds: [0.325235, 6.5047]                    # factor 1 to 20
+      scale: log
+      prior: {center: 2.7645, sd: 0.3}              # factor 8.5, 0.3 on its log10
+    - {name: sulfide, path: solids/Pyrite/dissolution/k_ref, bounds: [1.0e-3, 1.0], scale: log}
+    - {name: goethite, path: solids/Goethite/precipitation/k, bounds: [1.0e-5, 1.0e-1], scale: log}
+    - {name: acid, path: solids/FeS-alt/dissolution/acid/k_ref, bounds: [1.0e-2, 1.0e+2], scale: log}
+    - {name: ferric, path: solids/FeS-alt/dissolution/ferric/k_ref, bounds: [1.0e-4, 1.0], scale: log}
+    # Cobalt of the altered iron sulfides, mg per kg of ore; the 118.5 mg/kg that are not
+    # dissolved at the first point are shared between them and the pyrite.
+    - name: cobalt
+      value: 48.0
+      bounds: [0.0, 96.0]
+      scale: linear
+      targets:
+        - {path: solids/FeS-alt/formula/Co, factor: 5.2184e-5}
+        - {path: solids/FeS-alt/formula/Fe, offset: 1.0, factor: -5.2184e-5}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Co+2, factor: 5.2184e-5}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+2, offset: 1.0, factor: -5.2184e-5}
+        - {path: solids/Pyrite/formula/Co, offset: 9.84489e-3, factor: -8.3096e-5}
+        - {path: solids/Pyrite/formula/Fe, offset: 0.990155, factor: 8.3096e-5}
+    # Fraction of the sulfur of the acid pathway that ends as elemental sulfur; the rest
+    # leaves as hydrogen sulfide.
+    - name: sulfur_acid
+      value: 0.5
+      bounds: [0.0, 1.0]
+      scale: linear
+      targets:
+        - {path: "solids/FeS-alt/dissolution/acid/stoichiometry/S(alpha)"}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H2O}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H2S exported, offset: 1.0, factor: -1.0}
+    # Not calibrated (correlated with the oxidation): varied in the sensitivity analysis.
+    # 2 (1 - beta) for a sulfate yield beta from 0.92 (balance of Fig. 11 of the article) to
+    # 0.50 (the default, 0.64, is the yield of Bouffard et al., 2006).
+    - {name: sulfur, path: solids/Pyrite/dissolution/coproducts/S(alpha), bounds: [0.16, 1.0], scale: linear, calibrate: false}

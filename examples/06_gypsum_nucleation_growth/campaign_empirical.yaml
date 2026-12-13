@@ -1,0 +1,37 @@
+# Example 6: the same calibration as campaign_curves.yaml with the law of the empirical
+# delay (`law: nucleation`): the same curves, the same groups of uncertainty, five
+# parameters as well. See README.md.
+trials:
+  - {name: 50mM_4C, config: empirical_50mM_4C.yaml, tspan: [0.0, 18000.0]}
+  - {name: 50mM_12C, config: empirical_50mM_12C.yaml, tspan: [0.0, 14400.0]}
+  - {name: 50mM_21C, config: empirical_50mM_21C.yaml, tspan: [0.0, 12000.0]}
+  - {name: 50mM_30C, config: empirical_50mM_30C.yaml, tspan: [0.0, 7500.0]}
+  - {name: 50mM_40C, config: empirical_50mM_40C.yaml, tspan: [0.0, 3600.0]}
+  - {name: 75mM_21C, config: empirical_75mM_21C.yaml, tspan: [0.0, 600.0]}
+  - {name: 100mM_21C, config: empirical_100mM_21C.yaml, tspan: [0.0, 600.0]}
+  - {name: 150mM_21C, config: empirical_150mM_21C.yaml, tspan: [0.0, 600.0]}
+
+weighting: estimated
+uncertainty_groups:
+  alpha_50mM_4C: ["50mM_4C: alpha"]
+  alpha_50mM_12C: ["50mM_12C: alpha"]
+  alpha_50mM_21C: ["50mM_21C: alpha"]
+  alpha_50mM_30C: ["50mM_30C: alpha"]
+  alpha_50mM_40C: ["50mM_40C: alpha"]
+  alpha_75mM_21C: ["75mM_21C: alpha"]
+  alpha_100mM_21C: ["100mM_21C: alpha"]
+  alpha_150mM_21C: ["150mM_21C: alpha"]
+
+parameters:
+  # Rate constant, mol per kg of water per second at 21 degC, and its activation energy.
+  - {name: k, bounds: [1.0e-8, 1.0e-2], targets: [{path: solids/Gypsum/precipitation/k}]}
+  - {name: Ea, bounds: [0.0, 2.0e5], scale: linear, targets: [{path: solids/Gypsum/precipitation/Ea}]}
+  # Order of the rate on Omega^(1/2) - 1.
+  - {name: order, bounds: [1.0, 4.0], scale: linear, targets: [{path: solids/Gypsum/precipitation/order}]}
+  # Delay, the same in every condition, and width of its switch, s.
+  - {name: t_induction, bounds: [0.0, 5000.0], scale: linear, targets: [{path: solids/Gypsum/precipitation/t_induction}]}
+  - {name: induction_width, bounds: [1.0, 5000.0], targets: [{path: solids/Gypsum/precipitation/induction_width}]}
+  # Not calibrated, zero: barrier and activation energy (J/mol) of a delay of the classical
+  # form, which the calibration script frees in a variant.
+  - {name: B_induction, calibrate: false, bounds: [0.0, 100.0], scale: linear, targets: [{path: solids/Gypsum/precipitation/B_induction}]}
+  - {name: Ea_induction, calibrate: false, bounds: [0.0, 3.0e5], scale: linear, targets: [{path: solids/Gypsum/precipitation/Ea_induction}]}

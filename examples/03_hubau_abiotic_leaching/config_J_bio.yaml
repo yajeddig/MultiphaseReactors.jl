@@ -1,0 +1,21 @@
+# Example 3, variant J with a residual biological oxidation: see config_J.yaml.
+extends: config_J.yaml
+
+# Residual biological oxidation of ferrous iron. The biomass is imposed: an exponential
+# through the two gene copy numbers measured in this test (2.3e5 copies/mL of pulp at
+# day 14, 5.7e5 at day 24), times 2000 mL of pulp. With a yield of one, `mu_max` is the
+# specific oxidation rate, mol of Fe(II) per copy and per day: the one free parameter.
+biology:
+  model: monod_pirt
+  reaction: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+  mu_max: 1.0e-11
+  Ks: 1.0e-4                # mol/kg, fixed
+  yield: 1.0
+  biomass:
+    profile:
+      times: [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0]
+      values: [1.29108e+08, 1.54804e+08, 1.85614e+08, 2.22556e+08, 2.66851e+08, 3.19962e+08, 3.83644e+08, 4.6e+08, 5.51553e+08, 6.61328e+08, 7.9295e+08, 9.5077e+08, 1.14e+09]
+
+calibration:
+  parameters:
+    - {name: biology, path: biology/mu_max, bounds: [1.0e-13, 1.0e-8], scale: log}

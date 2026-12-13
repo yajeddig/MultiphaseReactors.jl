@@ -1,0 +1,27 @@
+# Example 6: the condition at 50 mmol/L and 21 degC with the other precipitation law of the
+# package, a threshold and an empirical delay (`law: nucleation`), for the comparison of
+# the two laws on the same curves. Nothing else differs from config_50mM_21C.yaml. See
+# README.md.
+extends: config_50mM_21C.yaml
+
+# The gypsum forms after a delay that is the same in every condition, at a rate that
+# depends on the supersaturation and not on the solid already formed.
+solids:
+  - name: Gypsum
+    precipitation:
+      law: nucleation
+      A_n: null
+      B_n: null
+      k_g: null
+      Ea_n: null
+      Ea_g: null
+      k: 1.0e-5               # mol per kg of water per second, at T_ref
+      order: 1.0
+      t_induction: 600.0      # s
+      induction_width: 100.0  # s
+      Ea: 3.0e4               # J/mol
+      # Zero: the delay is the same in every condition. Otherwise it is multiplied by
+      # exp(B_induction / ln(Omega)^2) exp(Ea_induction / R (1 / T - 1 / T_ref)), Omega being
+      # the saturation ratio at the mixing (campaign of the delay of the classical form).
+      B_induction: 0.0
+      Ea_induction: 0.0       # J/mol

@@ -1,0 +1,9 @@
+# Example 4, test T1 without the prior on the constant of the schwertmannite: what
+# solubility of the sink of ferric iron the measurements ask for, whatever the phase. See
+# config_B_cu_sink.yaml and README.md.
+extends: config_B_cu_sink.yaml
+
+calibration:
+  parameters:
+    - name: schwertmannite_constant
+      prior: null

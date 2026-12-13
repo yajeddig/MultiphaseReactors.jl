@@ -1,0 +1,66 @@
+# Example 3, variant G_bio, order 0.5 in H+ for the oxidised pool: altered iron sulfides in two pools. See config_G_bio.yaml and README.md.
+extends: config_G_bio.yaml
+
+# Sensitivity: order 0.5 in the activity of H+ for the oxidised pool.
+# Hubau et al. (2020) describe the altered iron sulfides (FeS-alt, 11.97 % of the ore,
+# 25.58 g here) as a mixture of elemental sulfur, sulfides and sulfates; the microprobe
+# (table S1, 10 grains) gives mostly iron oxyhydroxysulfates. Two pools:
+# - reduced: FeS without cobalt, 0.0695 mol (10.4 g/kg of sulfide sulfur in the
+#   ore, residue of the sulfide balance), acid and ferric pathways as in config.yaml;
+# - oxidised: the rest of the mass, 19.47 g, taken as the schwertmannite of
+#   Thermoddem, Fe8O8(OH)6SO4.8H2O (917.0 g/mol, from the formula; 245.2 cm3/mol,
+#   referenced in Thermoddem to Roberts et al., 1990; the Gibbs energy of the entry is
+#   that of Majzlan et al., 2004),
+#   0.021238 mol. It carries the cobalt of the altered sulfides (parameter
+#   `cobalt_oxidised`, at most 0.08 % of its mass by microprobe: 72.9 mg per kg of
+#   ore), substituted for iron with one more proton in the solid. The acid dissolves it,
+#   k A a(H+)^0.5, releasing ferric iron, sulfate and cobalt. The dissolution is
+#   irreversible: no affinity term (the solution is far below saturation, and the log K
+#   of Thermoddem, 8.98, has no temperature dependence), so this pool never grows back. The cobalt not in this pool is in the pyrite.
+solids:
+  - name: FeS-alt
+    formula: {Fe: 1, Co: 0.0, S: 1}     # the cobalt of the parent file is removed
+    initial: {amount: 0.069500}
+    dissolution:
+      - name: acid
+        law: generic
+        k_ref: 1.0
+        activities: {H+: 1.0}
+        stoichiometry: {FeS-alt: -1, H+: -2, Fe+2: 1, Co+2: 0.0, S(alpha): 0.5, H2O: 0.5, H2S exported: 0.5}
+        open: true
+      - name: ferric
+        law: nominal_ratio
+        k_ref: 0.01
+        order: 0.57
+        coproducts: {S(alpha): 1.0}
+  - name: Oxidised FeS-alt
+    formula: {Fe: 8.0, Co: 0.0, O: 26, H: 22.0, S: 1}
+    molar_volume: 245.2e-6
+    initial: {amount: 0.021238}
+    surface: {model: monosize, d0: 235.0e-6}
+    dissolution:
+      - name: acid
+        law: generic
+        k_ref: 0.1              # mol/m2/day per unit of activity of H+ to the order, calibrated
+        activities: {H+: 0.5}
+        stoichiometry: {Oxidised FeS-alt: -1, H+: -22.0, Fe+3: 8.0, Co+2: 0.0, SO4-2: 1, H2O: 22}
+  - name: Pyrite
+    formula: {Fe: 0.990155, Co: 9.84489e-03, S: 2}
+
+calibration:
+  parameters:
+    - {name: cobalt, remove: true}
+    - name: cobalt_oxidised
+      value: 36.4
+      bounds: [0.0, 72.9]
+      scale: linear
+      targets:
+        - {path: solids/Oxidised FeS-alt/formula/Fe, offset: 8.0, factor: -1.707732e-04}
+        - {path: solids/Oxidised FeS-alt/formula/Co, factor: 1.707732e-04}
+        - {path: solids/Oxidised FeS-alt/formula/H, offset: 22.0, factor: 1.707732e-04}
+        - {path: solids/Oxidised FeS-alt/dissolution/acid/stoichiometry/Fe+3, offset: 8.0, factor: -1.707732e-04}
+        - {path: solids/Oxidised FeS-alt/dissolution/acid/stoichiometry/Co+2, factor: 1.707732e-04}
+        - {path: solids/Oxidised FeS-alt/dissolution/acid/stoichiometry/H+, offset: -22.0, factor: 1.707732e-04}
+        - {path: solids/Pyrite/formula/Co, offset: 9.84489e-3, factor: -8.309600e-05}
+        - {path: solids/Pyrite/formula/Fe, offset: 0.990155, factor: 8.309600e-05}
+    - {name: oxidised, path: solids/Oxidised FeS-alt/dissolution/acid/k_ref, bounds: [1.0e-5, 1.0e+2], scale: log}

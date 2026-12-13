@@ -1,0 +1,7 @@
+# Example 4, step 4, sensitivity to the activation energy of the sink of ferric iron, fixed
+# at 0 in config_T.yaml: here 100 kJ/mol, the bound it reached when calibrated. See README.md.
+extends: config_TW48.yaml
+
+solids:
+  - name: Goethite
+    precipitation: {Ea: 100000.0}

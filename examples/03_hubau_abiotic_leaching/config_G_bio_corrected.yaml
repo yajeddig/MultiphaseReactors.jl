@@ -1,0 +1,18 @@
+# Example 3, variant G_bio with the ferric sulfate complexes of Thermoddem corrected:
+# FeHSO4+2 is written by Thermoddem from Fe+3, SO4-2 and H+ with log K = 2.48, the value
+# that phreeqc.dat and wateq4f.dat give for Fe+3 + HSO4- (4.468 on the reaction of
+# Thermoddem), and Fe(SO4)2- is absent. See config_G_bio.yaml.
+extends: config_G_bio.yaml
+
+extra_species:
+  - name: Fe(SO4)2-
+    reaction: "Fe+3 + 2 SO4-2 = Fe(SO4)2-"
+    log_k: 5.38
+    delta_h: 19246.4          # 4.60 kcal/mol
+    source: "phreeqc.dat and wateq4f.dat: Fe+3 + 2 SO4-2 = Fe(SO4)2-, log K 5.38, 4.60 kcal/mol"
+
+logk_overrides:
+  - species: FeHSO4+2
+    reaction: "Fe+3 + HSO4- = FeHSO4+2"
+    log_k: 2.48               # the temperature dependence of Thermoddem is kept
+    source: "phreeqc.dat and wateq4f.dat: 2.48 for Fe+3 + HSO4-, 1.988 for H+ + SO4-2"

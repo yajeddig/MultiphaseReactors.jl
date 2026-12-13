@@ -1,0 +1,30 @@
+# Example 4, last tests on the test in acidified water (see README.md), test T2: the
+# hydrogen sulfide of the acid pathway of the altered sulfides reduces ferric iron
+# (hypothesis ii of Hubau et al., 2020), instead of being oxidised by oxygen:
+#     FeS + 2 H+ -> Fe+2 + H2S,   then   2 Fe+3 + H2S -> 2 Fe+2 + S0 + 2 H+
+# for a fraction f of it, the rest leaving with the air:
+#     FeS + (2 - 2 f) H+ + 2 f Fe+3 -> (1 + 2 f) Fe+2 + f S0 + (1 - f) H2S
+# f is the parameter `sulfur_ferric`, calibrated between 0 and 1; the coefficients below
+# are those for f = 0.5. Base: config_B_cu.yaml, exponential biomass.
+extends: config_B_cu.yaml
+
+solids:
+  - name: FeS-alt
+    dissolution:
+      - name: acid
+        stoichiometry: {H+: -1.0, Fe+3: -1.0, Fe+2: 1.997495, S(alpha): 0.5, H2O: null, H2S exported: 0.5}
+        open: false             # no oxygen in this pathway
+
+calibration:
+  parameters:
+    - {name: sulfur_acid, remove: true}
+    - name: sulfur_ferric
+      value: 0.5
+      bounds: [0.0, 1.0]
+      scale: linear
+      targets:
+        - {path: "solids/FeS-alt/dissolution/acid/stoichiometry/S(alpha)"}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H2S exported, offset: 1.0, factor: -1.0}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+3, factor: -2.0}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+2, factor: 2.0}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H+, offset: -2.0, factor: 2.0}

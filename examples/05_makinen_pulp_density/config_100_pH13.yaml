@@ -1,0 +1,11 @@
+# Example 5, sensitivity to the lower bound of the regulation: the measured pH goes down to
+# 1.33 (50 g/L) and 1.26 (100 g/L) at the end of the tests, below the 1.5 of the article.
+# Here the base acts below pH 1.3. See README.md.
+extends: config_100.yaml
+
+reactor:
+  feeds:
+    - name: acid
+      trigger: {range: [1.3, 2.0]}
+    - name: base
+      trigger: {range: [1.3, 2.0]}

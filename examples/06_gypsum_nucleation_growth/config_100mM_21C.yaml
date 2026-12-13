@@ -1,0 +1,13 @@
+# Example 6: gypsum at 100 mmol/L and 21 degC (Ossorio et al., 2017). The same file as the
+# condition at 50 mmol/L and 21 degC, with its concentration, its measured curve and the time of
+# the last point of that curve. See README.md.
+extends: config_50mM_21C.yaml
+
+solution:
+  recipe:
+    CaCl2: 0.100
+    Na2SO4: 0.100
+
+observations:
+  series:
+    - {name: alpha, series: alpha_100mM_21C, operator: {normalisation: 600.0}}

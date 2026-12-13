@@ -1,0 +1,11 @@
+# Example 3, variant G with a residual biological oxidation by a constant biomass: the
+# number of gene copies measured at day 14 (2.3e5 copies/mL of pulp, times 2000 mL) from
+# the start. Upper bound of the biomass of the first 14 days; the exponential of
+# config_G_bio.yaml is the lower one.
+extends: config_G_bio.yaml
+
+biology:
+  biomass:
+    profile:
+      times: [0.0, 24.0]
+      values: [4.6e+08, 4.6e+08]

@@ -1,0 +1,13 @@
+# Example 3, variant J_bio_constant with another enthalpy of dissolution of the potassium jarosite:
+# -45 kJ/mol (Baron and Palmer, 1996) instead of the -103.2 kJ/mol of Thermoddem, the constant at 25 degC
+# being unchanged (log K = -10.994). At 55 degC this gives log K = -11.71 instead of -12.82.
+# The other end members follow (they are anchored on the potassium one).
+extends: config_J_bio_constant.yaml
+
+logk_overrides:
+  - species: Jarosite(K)
+    reaction: "Jarosite(K) + 6 H+ = K+ + 3 Fe+3 + 2 SO4-2 + 6 H2O"
+    mode: value
+    log_k: -10.9939
+    delta_h: -45000.0
+    source: "log K at 25 degC of Thermoddem; enthalpy of Baron and Palmer (1996)"

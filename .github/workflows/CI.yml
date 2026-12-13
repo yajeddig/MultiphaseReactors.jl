@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# `actions: write` lets julia-actions/cache delete the caches of earlier runs.
+permissions:
+  contents: read
+  actions: write
+
+# Compiled package images are only reused on a machine whose processor supports the
+# instruction set they were built for, and hosted runners do not all have the same
+# processor. A generic target makes the cached images valid on every runner.
+env:
+  JULIA_CPU_TARGET: generic
+
+jobs:
+  test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.10', '1']
+        os: [ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v2
+        with:
+          # Caches saved before the generic target hold images built for one processor;
+          # mixing them with the new ones breaks precompilation. The name starts afresh.
+          cache-name: julia-cache-generic;workflow=${{ github.workflow }};job=${{ github.job }}
+      - name: Show the Julia version and the processor
+        run: julia -e 'using InteractiveUtils; versioninfo()'
+      - uses: julia-actions/julia-buildpkg@v1
+      # The example scripts are run by the test suite.
+      - uses: julia-actions/julia-runtest@v1
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v2
+        with:
+          # Caches saved before the generic target hold images built for one processor;
+          # mixing them with the new ones breaks precompilation. The name starts afresh.
+          cache-name: julia-cache-generic;workflow=${{ github.workflow }};job=${{ github.job }}
+      - name: Show the Julia version and the processor
+        run: julia -e 'using InteractiveUtils; versioninfo()'
+      - name: Install dependencies
+        run: julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path = pwd())); Pkg.instantiate()'
+      - name: Build documentation
+        run: julia --project=docs docs/make.jl
+
+  # Publication of the documentation on GitHub Pages (branch gh-pages): the development
+  # version on a push to main, a versioned copy on a tag. Prepared, not activated: the
+  # job only runs when the repository variable DEPLOY_DOCS is "true" (Settings, Secrets
+  # and variables, Actions, Variables). GitHub Pages must then serve the branch gh-pages.
+  deploy-docs:
+    name: Documentation (publication)
+    if: vars.DEPLOY_DOCS == 'true' && github.event_name == 'push'
+    needs: [test, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1'
+      - name: Install dependencies
+        run: julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path = pwd())); Pkg.instantiate()'
+      - name: Build and publish the documentation
+        env:
+          DEPLOY_DOCS: 'true'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: julia --project=docs docs/make.jl

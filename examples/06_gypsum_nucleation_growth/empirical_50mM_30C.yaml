@@ -1,0 +1,9 @@
+# Example 6: gypsum at 50 mmol/L and 30 degC with the law of the empirical delay: the changes
+# of config_50mM_30C.yaml on top of empirical_50mM_21C.yaml. See README.md.
+extends: empirical_50mM_21C.yaml
+
+temperature: 303.15          # K
+
+observations:
+  series:
+    - {name: alpha, series: alpha_50mM_30C, operator: {normalisation: 7500.0}}

@@ -1,0 +1,31 @@
+# Example 5: the test at 100 g/L of solid (Mäkinen et al., 2020, Fig. 2 and 3), 20 days.
+# The same file as the test at 50 g/L with twice the tailings: nothing else changes. It is
+# not calibrated: it is predicted with the parameters of the test at 50 g/L. See README.md.
+extends: config_50.yaml
+
+solids:
+  - name: Pyrite
+    initial: {amount: 0.578950}
+  - name: Sphalerite
+    initial: {amount: 0.0666734}
+  - name: Pyrrhotite
+    initial: {amount: 0.00845030}
+  - name: Pentlandites
+    initial: {amount: 0.00102226}
+  - name: Carbonates
+    initial: {amount: 0.0237490}
+
+observations:
+  series:
+    - {name: Eh, series: Eh_SL_100gL}
+    # Yields over the metal analysed in the 100 g of tailings.
+    - name: Co
+      series: Co_SL_100gL
+      operator: {scale: 5037.005}
+    - name: Ni
+      series: Ni_SL_100gL
+      operator: {scale: 15693.315}
+    - name: Zn
+      series: Zn_SL_100gL
+      operator: {scale: 1465.919}
+    - {name: Fe, series: Fe_final_SL_100gL}

@@ -1,0 +1,49 @@
+# Example 3, variant G_bio with the masses of the minerals reconciled with the chemical
+# analysis of the ore: see config_G_bio.yaml, README.md and data/experiments/hubau2020/mineralogy.yaml.
+extends: config_G_bio.yaml
+
+# The QEMSCAN masses with ideal formulas hold 1.6 times the iron of the ore. Reconciled
+# masses (`reconcile_mineralogy`, QEMSCAN as a prior at 30 %, table 1 as equations):
+# - pyrite 28.76 g/kg of ore (QEMSCAN 24.5): 0.051237 mol;
+# - reduced pool of the altered sulfides: the iron sulfide that the QEMSCAN does not report,
+#   9.688 g/kg as FeS: 0.023555 mol (0.0695 before, the whole residue of the sulfide
+#   balance);
+# - jarosite 88.46 g/kg (QEMSCAN 112.1): both end members times 0.7891;
+# - iron oxides and carbonates 21.61 g/kg (QEMSCAN 26.9) at 49.5 % of iron (microprobe),
+#   kept as goethite with the same iron: 0.040940 mol.
+# The oxidised part of the altered sulfides (34.71 g/kg, microprobe composition) is not in
+# the model (negative test of the two pools). Gypsum and gangue are not changed.
+# Cobalt of the altered sulfides: at most 0.08 % (microprobe) of their reconciled mass
+# (34.71 + 9.688 g/kg): 35.5 mg per kg of ore, instead of 96. The rest of the
+# 118.475 mg/kg not dissolved at the first point is in the pyrite.
+solids:
+  - name: FeS-alt
+    formula: {Fe: 0.99725928, Co: 0.00274072, S: 1}
+    initial: {amount: 0.023555}
+    dissolution:
+      - name: acid
+        stoichiometry: {Fe+2: 0.99725928, Co+2: 0.00274072}
+  - name: Pyrite
+    formula: {Fe: 0.99287371, Co: 0.00712629, S: 2}
+    initial: {amount: 0.051237}
+  - name: Ore jarosite (K)
+    initial: {amount: 0.0230215}
+  - name: Ore jarosite (H3O)
+    initial: {amount: 0.0153477}
+  - name: Goethite
+    initial: {amount: 0.040940}
+
+calibration:
+  parameters:
+    - {name: cobalt, remove: true}
+    - name: cobalt_altered
+      value: 17.8
+      bounds: [0.0, 35.5]
+      scale: linear
+      targets:
+        - {path: solids/FeS-alt/formula/Co, factor: 1.539728e-04}
+        - {path: solids/FeS-alt/formula/Fe, offset: 1.0, factor: -1.539728e-04}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Co+2, factor: 1.539728e-04}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+2, offset: 1.0, factor: -1.539728e-04}
+        - {path: solids/Pyrite/formula/Co, offset: 8.38626479e-03, factor: -7.078510e-05, minimum: 0.0}   # the pyrite holds the rest: it cannot be negative
+        - {path: solids/Pyrite/formula/Fe, offset: 0.99161374, factor: 7.078510e-05}

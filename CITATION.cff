@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "MultiphaseReactors.jl"
+abstract: >-
+  Julia package for the dynamic simulation of reactive multiphase stirred reactors:
+  aqueous speciation at equilibrium, kinetic dissolution and precipitation of solids,
+  solid solutions, biomass, and calibration of the model on measured data.
+authors:
+  - family-names: Ajeddig
+    given-names: Younes
+version: 0.1.0
+license: AGPL-3.0-only
+repository-code: "https://github.com/yajeddig/MultiphaseReactors.jl"
+keywords:
+  - reactive multiphase reactor
+  - aqueous speciation
+  - dissolution and precipitation kinetics
+  - bioleaching
+  - model calibration
+  - Julia

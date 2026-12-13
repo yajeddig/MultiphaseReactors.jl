@@ -1,0 +1,25 @@
+# Example 4, tests T1 and T2 together: the sink of ferric iron limited by a solubility
+# (config_B_cu_sink.yaml) and the hydrogen sulfide of the acid pathway that reduces ferric
+# iron (config_B_cu_sulfur.yaml). See README.md.
+extends: config_B_cu_sink.yaml
+
+solids:
+  - name: FeS-alt
+    dissolution:
+      - name: acid
+        stoichiometry: {H+: -1.0, Fe+3: -1.0, Fe+2: 1.997495, S(alpha): 0.5, H2O: null, H2S exported: 0.5}
+        open: false
+
+calibration:
+  parameters:
+    - {name: sulfur_acid, remove: true}
+    - name: sulfur_ferric
+      value: 0.5
+      bounds: [0.0, 1.0]
+      scale: linear
+      targets:
+        - {path: "solids/FeS-alt/dissolution/acid/stoichiometry/S(alpha)"}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H2S exported, offset: 1.0, factor: -1.0}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+3, factor: -2.0}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/Fe+2, factor: 2.0}
+        - {path: solids/FeS-alt/dissolution/acid/stoichiometry/H+, offset: -2.0, factor: 2.0}

@@ -1,0 +1,6 @@
+serie,t_jour,valeur,unite,statut
+copies_abiotique_eau_acidifiee,14,2.3e5,copies_par_mL_de_pulpe,texte
+copies_abiotique_eau_acidifiee,24,5.7e5,copies_par_mL_de_pulpe,texte
+copies_abiotique_0Km_original,14,2.0e7,copies_par_mL_de_pulpe,texte_attribution_incertaine
+copies_abiotique_0Km_sterilise,14,3.0e7,copies_par_mL_de_pulpe,texte_attribution_incertaine
+copies_N55_biotique,14,3.4e7,copies_par_mL_de_pulpe,texte_attribution_par_contexte

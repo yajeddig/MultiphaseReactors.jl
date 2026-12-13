@@ -1,0 +1,66 @@
+source:
+  reference: "Ossorio M., Stawski T., Rodríguez-Blanco J., Sleutel M., García-Ruiz J., Benning L., Van Driessche A. (2017). Physicochemical and additive controls on the multistep precipitation pathway of gypsum. Minerals 7(8), 140."
+  doi: "10.3390/min7080140"
+  article_licence: "CC BY 4.0"
+  licence_note: "Free reuse with citation. The transcribed values are not covered by the licence of the package; see the NOTICE file of this directory."
+
+system:
+  solid: "Gypsum, CaSO4.2H2O, precipitated from solution; no seeds."
+  solutions: "Equimolar mixture of a CaCl2 solution and a Na2SO4 solution, 40 mL each. The concentrations of table 1 are those of CaSO4 after mixing; Na+ and Cl- are then at twice that concentration."
+  stirring: "350 rpm"
+  conditions: "Pure system: 50 mmol/L at 4, 12, 21, 30 and 40 °C; 75, 100 and 150 mmol/L at 21 °C. The series of the article with magnesium or citric acid are not transcribed."
+  saturation_indices: "Table 1: saturation index of gypsum computed by the authors with PHREEQC and the database minteq.v4 (column SI_gyp_authors)."
+
+measurements:
+  quantity: "alpha(t): area of a diffraction peak of gypsum, normalised. Reflections (020), (041) and (021)."
+  fit_of_the_authors: "alpha = 1 - exp(-(k (t - t_ind))^n) with n fixed at 1, per condition and per reflection (tables S3 to S6): induction time t_ind (start of the diffraction signal), constant k and R2 of the fit."
+  time_zero: "The acquisition starts before the mixing; the Na2SO4 solution is injected in about 15 s (section 3.1 of the article). The zero of the induction times is taken at the mixing."
+  curves: "The curves alpha(t) of the pure system are published as a figure only (figure 3: panel 3a, 50 mmol/L over 0 to 200 min and 75, 100 and 150 mmol/L in an inset over 0 to 10 min, at 21 °C; panel 3b, 50 mmol/L from 4 to 40 °C over 0 to 300 min). They are digitized in fig3_alpha.csv. Figure 4 concerns the additives and is not digitized."
+  normalisation: "The authors normalise the area of the peak by its final value. The plateau is not reached everywhere: the last points read are between 0.92 and 1.00."
+
+files:
+  tables_S3_S6_pure_system.csv: "Tables S3 to S6 for the pure system, 23 rows: 8 conditions, reflections (020), (041) and (021), no (021) at 4 °C. Columns: CaSO4_mmol_L (concentration after mixing), T_C, SI_gyp_authors (table 1), reflection, t_ind_s, k_1e-4_per_s (k in 1e-4 per second), R2, source (table of the supplementary material)."
+  induction_times.csv: "The same induction times in the format of the series of this repository (columns serie, t_jour, valeur, unite, statut), one series per reflection and condition, named t_ind_<reflection>_<concentration>mM_<temperature>C. An induction time is a duration, not a point of a curve: the time column is not used and holds 0; the value is in seconds."
+  fig3_alpha.csv: "Figure 3 digitized, 249 points in 8 series. Columns: figure (panel: 3a, 3a_inset or 3b), CaSO4_mmol_L, T_C, t_nominal_min (time of the sampling grid, see digitization), t_min (time read), alpha (normalised area read), status."
+  alpha_curves.csv: "The same curves in the format of the series of this repository, one series per condition, named alpha_<concentration>mM_<temperature>C. The time column (t_jour) holds t_nominal_min, in minutes from the mixing, not days; the value is alpha."
+  statuses:
+    table: "Value transcribed from a table of the supplementary material"
+    detected: "Marker of the figure located whole"
+    partly_hidden: "Marker partly hidden by other markers; its centre is estimated from its visible part"
+
+digitization:
+  source: "Raster image embedded in the PDF of the article (946 x 1369 pixels), read without resampling."
+  calibration: "Axes calibrated on the detected ticks. Panel 3a: 3.42 pixels per minute; inset: 36.5 pixels per minute; panel 3b: 2.46 pixels per minute. alpha: 536.5, 278.5 and 537 pixels per unit."
+  method: "Markers located by colour; centres by a distance transform and by the highlight of the marker (offset between highlight and centre measured on the markers of the legend); then one-to-one assignment to the sampling grid."
+  sampling: "Regular sampling observed: 10 min at 4 °C, 5 min at 12 and 21 °C, 2.5 min at 30 and 40 °C, 20 s in the inset. t_nominal_min is the time of that grid (deduced, not published); t_min is the time read."
+  result: "249 points in 8 series (50 mmol/L at 4, 12, 21, 30 and 40 °C; 75, 100 and 150 mmol/L at 21 °C), 24 of them partly hidden by other markers."
+  duplicate_series: "The series at 50 mmol/L and 21 °C is drawn in panels 3a and 3b: it is taken from 3a, whose scale is larger."
+  precision: "That series read on the two panels agrees within 0.001 on alpha (standard deviation; 0.002 at most) and within 0.16 min on time (0.46 at most)."
+  missing_points: "Hidden without any visible part: 4 °C at 100 min; 12 °C at 0, 10 and 25 min; 100 mmol/L at 0.33 and 9.33 min; 75 mmol/L at 0.33, 0.67 and 9.67 min. The gap from 45 to 60 min at 21 °C is in both panels: no measurement."
+  out_of_range: "Some values read fall outside [0, 1] (-0.004 to 1.002): reading noise, kept as read."
+  overlay: "The check drawn over the figure reproduces it: it is kept out of the repository and is not distributed."
+
+use_as_observations:
+  curves: "The curves alpha(t) are the observations of the main calibration, at the times of the sampling grid counted from the mixing. The model is normalised by its value at the time of the last point of each curve: the curves then carry the shape and the position in time, not the amount formed. Uncertainty on alpha: the reading (0.002) is a floor; the scatter of the measurement, much larger and different from one series to the other, is estimated per series by the calibration."
+  induction_times: "The induction times come from the same diffraction measurements as the curves: they are not observations of the main calibration. They serve a calibration on induction times alone and a check after the main calibration."
+  observed: "Induction time of the reflection (020), the one the authors use for the activation energy. The induction times of the two other reflections give its uncertainty."
+  not_observations: "The constants k come from a fit of an Avrami law with n = 1: they are not measurements. They and the saturation indices of the authors are kept for comparison."
+  uncertainty: "In decades (log10), per condition: sqrt(max(s, 0.05)^2 + (15 / (t_ind ln 10))^2). s is the standard deviation of log10(t_ind) between the reflections of the condition; 0.05 is a floor, close to the pooled standard deviation (0.043) of the six conditions whose reflections agree; the second term is the 15 s of the injection, taken as a standard uncertainty on the zero."
+  uncertainty_values:
+    # condition: [number of reflections, s, term of the injection, uncertainty]
+    50mM_4C: [2, 0.166, 0.003, 0.166]
+    50mM_12C: [3, 0.030, 0.004, 0.050]
+    50mM_21C: [3, 0.073, 0.005, 0.073]
+    50mM_30C: [3, 0.039, 0.009, 0.051]
+    50mM_40C: [3, 0.316, 0.009, 0.316]
+    75mM_21C: [3, 0.035, 0.052, 0.072]
+    100mM_21C: [3, 0.046, 0.109, 0.120]
+    150mM_21C: [3, 0.000, 0.163, 0.170]
+
+points_of_attention:
+  - "The text of the article gives about 2000 s for the induction time at 4 °C; table S3 gives 2400 s for (020) and 1400 s for (041)."
+  - "At 40 °C the three reflections give 700, 225 and 180 s, and the fit of (020) has R2 = 0.72: the observation retained there is the least certain of the set."
+  - "At 150 mmol/L the three reflections give the same 40 s: the spread between reflections is zero, and the uncertainty is that of the zero of time."
+  - "alpha is a normalised fraction, not a concentration: the amount of gypsum formed is not measured."
+  - "The authors describe a precipitation in several steps (primary particles, aggregation, crystallisation); a law of nucleation and growth represents its overall balance only."
+  - "Figure S3 of the supplementary material (calcium and magnesium over time) concerns a solution with magnesium, a condition that is not in table 1: not transcribed."
