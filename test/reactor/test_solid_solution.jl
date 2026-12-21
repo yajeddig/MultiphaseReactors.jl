@@ -153,7 +153,7 @@
             return solid_amount(simulation, "Jarosite(H)", 10.0)
         end
         coarse, fine = hydronium(1e-10), hydronium(1e-12)      # n* = 1e-12 and 1e-14 mol
-        println("\nHydronium end member formed in an existing potassium jarosite after 10 time units: ",
+        println(REPORT, "\nHydronium end member formed in an existing potassium jarosite after 10 time units: ",
             round(coarse; sigdigits = 3), " mol with n* = 1e-12 mol, ", round(fine; sigdigits = 3),
             " mol with n* = 1e-14 mol")
         @test coarse > 0 && fine > 0

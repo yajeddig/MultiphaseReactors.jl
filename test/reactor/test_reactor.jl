@@ -70,7 +70,7 @@
         @test event.name == "Pyrite"
         expected_gap = cbrt(100 * 1e-10)              # abstol_n = 1e-10 * n0
         gap = 1 - event.time / exhaustion
-        println("\nExhaustion date: ", round(100 * gap; digits = 4), " % early (expected ",
+        println(REPORT, "\nExhaustion date: ", round(100 * gap; digits = 4), " % early (expected ",
             round(100 * expected_gap; digits = 4), " %)")
         @test gap ≈ expected_gap rtol = 0.02
         @test solid_amount(longer, "Pyrite", 1.5 * exhaustion) == 0.0
@@ -200,12 +200,12 @@
                     events = [Addition(5 * 1440.0, acid, 0.05; name = "acid"),
                         Withdrawal(8 * 1440.0, 0.1; name = "sample")]), 350, true),
         )
-        println("\nFrozen components: steps accepted / rejected over 14 days")
+        println(REPORT, "\nFrozen components: steps accepted / rejected over 14 days")
         # Only the guaranteed solver is tested: the experimental multistep solver leaves
         # the balance criterion on the exhaustion cases (3e-8).
         for (label, reactor, limit, freezes) in cases
             simulation = simulate(reactor, (0.0, duration))
-            println("  ", rpad(label, 22), simulation.solution.stats.naccept, " / ",
+            println(REPORT, "  ", rpad(label, 22), simulation.solution.stats.naccept, " / ",
                 simulation.solution.stats.nreject)
             @test simulation.solution.stats.naccept < limit
             @test simulation.element_error < 1e-8

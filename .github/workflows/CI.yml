@@ -1,14 +1,30 @@
 name: CI
 
+# Two levels of the test suite (test/runtests.jl, variable MR_TEST_LEVEL):
+#
+# - fast, on a push to main and on a pull request: Julia 1.10, optimisation level 1;
+# - full, on a version tag, once a week and on a manual run that asks for it: Julia 1.10
+#   and the latest release, default optimisation.
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      level:
+        description: Level of the test suite
+        type: choice
+        options: [fast, full]
+        default: full
+  schedule:
+    # Mondays at 03:17 UTC.
+    - cron: '17 3 * * 1'
 
+# A new run replaces the one in progress for the same event on the same branch. The event
+# is part of the group so that a push to main does not cancel the weekly run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 # `actions: write` lets julia-actions/cache delete the caches of earlier runs.
@@ -23,14 +39,53 @@ env:
   JULIA_CPU_TARGET: generic
 
 jobs:
+  # Level of this run, and what goes with it. The weekly run is that of the public
+  # repository only: without this job, the others do not start.
+  level:
+    name: Test level
+    if: github.event_name != 'schedule' || github.repository == 'yajeddig/MultiphaseReactors.jl'
+    runs-on: ubuntu-latest
+    outputs:
+      level: ${{ steps.choose.outputs.level }}
+      versions: ${{ steps.choose.outputs.versions }}
+      optimize: ${{ steps.choose.outputs.optimize }}
+    steps:
+      - id: choose
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ASKED: ${{ inputs.level }}
+        run: |
+          level=fast
+          if [[ "$EVENT" == schedule || "$REF" == refs/tags/v* ]]; then level=full; fi
+          if [[ "$EVENT" == workflow_dispatch ]]; then level="${ASKED:-full}"; fi
+          if [[ "$level" == full ]]; then
+            # The whole suite, as a user runs it: both versions, default optimisation.
+            versions='["1.10", "1"]'
+            optimize=''
+          else
+            # Most of the time of the suite is compilation: a lower optimisation level
+            # compiles faster, and the oldest supported version compiles fastest.
+            versions='["1.10"]'
+            optimize='1'
+          fi
+          {
+            echo "level=$level"
+            echo "versions=$versions"
+            echo "optimize=$optimize"
+          } >> "$GITHUB_OUTPUT"
+          echo "Test level: $level, Julia $versions, optimisation '${optimize:-default}'"
+
   test:
-    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: Julia ${{ matrix.version }} (${{ needs.level.outputs.level }})
+    needs: level
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.10', '1']
-        os: [ubuntu-latest]
+        version: ${{ fromJSON(needs.level.outputs.versions) }}
+    env:
+      MR_TEST_LEVEL: ${{ needs.level.outputs.level }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -44,11 +99,16 @@ jobs:
       - name: Show the Julia version and the processor
         run: julia -e 'using InteractiveUtils; versioninfo()'
       - uses: julia-actions/julia-buildpkg@v1
-      # The example scripts are run by the test suite.
+      # The example scripts are run by the test suite. No coverage: it is sent nowhere and
+      # costs a third more.
       - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: false
+          optimize: ${{ needs.level.outputs.optimize }}
 
   docs:
     name: Documentation
+    needs: level
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

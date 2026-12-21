@@ -81,7 +81,7 @@ using ForwardDiff
         end
         scale = max.(abs.(differences), 1e-6 * maximum(abs, differences))
         deviation = maximum(abs.(automatic .- differences) ./ scale)
-        println("\nDerivative of the final state with respect to the coefficient of S(alpha): ",
+        println(REPORT, "\nDerivative of the final state with respect to the coefficient of S(alpha): ",
             "largest relative deviation between ForwardDiff and finite differences ",
             round(deviation; sigdigits = 2))
         @test deviation < 1e-3

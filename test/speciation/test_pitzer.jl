@@ -29,15 +29,15 @@
         return amount, last(index(amount))
     end
 
-    println("\nGypsum solubility at 25 degC (mol Ca per kg of water)")
-    println(rpad("medium", 8), rpad("mol/kg", 8), rpad("I (B-dot)", 11), rpad("Pitzer", 10),
+    println(REPORT, "\nGypsum solubility at 25 degC (mol Ca per kg of water)")
+    println(REPORT, rpad("medium", 8), rpad("mol/kg", 8), rpad("I (B-dot)", 11), rpad("Pitzer", 10),
         rpad("B-dot", 10), "deviation")
     deviations = Float64[]
     for point in reference["point"]
         amount, strength = solubility(point["medium"], point["molality"])
         deviation = amount / point["calcium"] - 1
         push!(deviations, deviation)
-        println(rpad(point["medium"], 8), rpad(point["molality"], 8), rpad(round(strength; digits = 2), 11),
+        println(REPORT, rpad(point["medium"], 8), rpad(point["molality"], 8), rpad(round(strength; digits = 2), 11),
             rpad(round(point["calcium"]; digits = 5), 10), rpad(round(amount; digits = 5), 10),
             round(100 * deviation; digits = 1), " %")
         @test isfinite(amount) && amount > 0

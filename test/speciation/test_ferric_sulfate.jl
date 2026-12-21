@@ -58,9 +58,10 @@
 
         base = raw.system
         @test_throws ArgumentError add_species(base, "X", ["Fe+3" => 1, "SO4-2" => 2], 5.38; source = "")
-        @test_throws ArgumentError add_species(base, "X", ["Cu+2" => 1], 1.0; source = "test")
+        # A reaction given as a list of components is read as a formation: warned before the refusal.
+        @test_logs (:warn, r"a reaction given as a list of components is read as its formation") match_mode = :any (@test_throws ArgumentError add_species(base, "X", ["Cu+2" => 1], 1.0; source = "test"))
         @test_throws ArgumentError add_species(base, "FeSO4+", ["Fe+3" => 1, "SO4-2" => 1], 4.0; source = "test")
-        @test_throws ArgumentError add_species(base, "X", Pair{String,Float64}[], 1.0; source = "test")
+        @test_logs (:warn, r"a reaction given as a list of components is read as its formation") match_mode = :any (@test_throws ArgumentError add_species(base, "X", Pair{String,Float64}[], 1.0; source = "test"))
         @test_throws ArgumentError solution(1.7; extra = replace(correction, "log_k: 5.38" => "logk: 5.38"))
         @test_throws ArgumentError solution(1.7; extra = replace(correction,
             "source: \"phreeqc.dat (Fe+3 + 2 SO4-2 = Fe(SO4)2-)\"" => "ion_size: 4.0"))

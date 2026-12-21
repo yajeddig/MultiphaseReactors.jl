@@ -122,7 +122,8 @@
         water = 1e3
         initial = mixture(0.05; water)
         law = gypsum_law(nucleation = 1e9, barrier = 27.0, growth = 0.0)
-        simulation = simulate(reactor(initial, law), (0.0, 1000.0))
+        # Without growth the solid is nothing but nuclei: the warning about their share is expected.
+        simulation = @test_logs (:warn, r"is the mass of its nuclei") match_mode = :any simulate(reactor(initial, law), (0.0, 1000.0))
         J = 1e9 * exp(-27.0 / ln_omega(initial)^2)
         for t in (1.0, 100.0, 1000.0)
             @test crystal_count(simulation, "Gypsum", t) ≈ J * water * t rtol = 1e-6
@@ -263,7 +264,8 @@
         # A sample takes the crystals with the solid.
         initial = mixture(0.05; water = 1e3)
         law = gypsum_law(nucleation = 1e9, barrier = 27.0, growth = 0.0)
-        simulation = simulate(reactor(initial, law; events = [Withdrawal(500.0, 0.25)]), (0.0, 1000.0))
+        simulation = @test_logs (:warn, r"is the mass of its nuclei") match_mode = :any simulate(
+            reactor(initial, law; events = [Withdrawal(500.0, 0.25)]), (0.0, 1000.0))
         before, after = crystal_count(simulation, "Gypsum", 500.0 - 1e-6), crystal_count(simulation, "Gypsum", 500.0 + 1e-6)
         @test after ≈ 0.75 * before rtol = 1e-6
         @test solid_amount(simulation, "Gypsum", 500.0 + 1e-6) ≈ 0.75 * solid_amount(simulation, "Gypsum", 500.0 - 1e-6) rtol = 1e-6
@@ -346,7 +348,8 @@
         # the composition of the nucleus of the phase.
         water = 1e3
         large = brine(; water)
-        alone = simulate(phase_reactor(large; nucleation = 1e9, barrier = 27.0, growth = 0.0), (0.0, 1000.0))
+        alone = @test_logs (:warn, r"is the mass of its nuclei") match_mode = :any simulate(
+            phase_reactor(large; nucleation = 1e9, barrier = 27.0, growth = 0.0), (0.0, 1000.0))
         ratios = [exp(MultiphaseReactors.ln_saturation(law.nu, law.ln_k, large.ln_activities)) for law in only(alone.model.phases).laws]
         J = 1e9 * exp(-27.0 / log(sum(ratios))^2)
         fractions = ratios ./ sum(ratios)

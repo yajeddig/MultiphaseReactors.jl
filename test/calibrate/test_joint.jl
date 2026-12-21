@@ -153,7 +153,7 @@ using Logging
         @test_throws ArgumentError simulate(joint, ["unknown" => 1.0])
     end
 
-    @testset "calibration, profile and sensitivity" begin
+    @full_testset "calibration, profile and sensitivity" begin
         result = calibrate(joint; quiet = true)
         @test result.values ≈ [3.0e-6, 60000.0, 0.4, 0.6] rtol = 1e-2
         @test result.gradient === :finite_differences
@@ -233,7 +233,7 @@ using Logging
         @test calibration_objective(started) ≈ calibration_objective(joint, ["rate" => 2.0e-6])
     end
 
-    @testset "a number of an observation operator as a parameter" begin
+    @full_testset "a number of an observation operator as a parameter" begin
         # Gypsum that nucleates and grows at two concentrations. Its induction time is the
         # time at which a threshold of the crystallised fraction is reached, and this
         # threshold is a calibration parameter: the operators are read again.

@@ -164,7 +164,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test maximum(abs, j_ad[length(days)+1:end]) > 1               # the sulfate depends on it
     end
 
-    @testset "calibration finds the values of the data" begin
+    @full_testset "calibration finds the values of the data" begin
         result = with_logger(NullLogger()) do
             calibrate(both)
         end
@@ -191,7 +191,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test fixed.values ≈ [0.4] rtol = 1e-3
     end
 
-    @testset "estimated uncertainties and priors" begin
+    @full_testset "estimated uncertainties and priors" begin
         variant(name, replacements...) = (write(joinpath(directory, name), replace(configuration(), replacements...));
             CalibrationProblem(load_config(joinpath(directory, name)), (0.0, 5 * 1440.0)))
         # Concentrated likelihood by hand: 10 points per series, one group per series.
@@ -258,7 +258,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test_throws ArgumentError variant("bad3.yaml", "calibrate: true}" => "calibrate: true, prior: {mean: 1.0e-6, sd: 1}}")
     end
 
-    @testset "a parameter that sets several numbers" begin
+    @full_testset "a parameter that sets several numbers" begin
         # The rate constant and the coproduct driven by one parameter: k = 1.0e-6 * value,
         # S0 = 1 - 0.2 * value. The data come from value = 3 (k = 3.0e-6, S0 = 0.4).
         linked = replace(configuration(), r"  parameters:\n(.*\n)*" => "  parameters:\n" *
@@ -313,7 +313,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
             replace(linked, "k_ref, factor" => "k_missing, factor")); joinpath(directory, "bad5.yaml"))), (0.0, 1.0))
     end
 
-    @testset "pattern search" begin
+    @full_testset "pattern search" begin
         # A rough objective: a parabola plus a staircase. The search ends within its last
         # step of the minimum, inside the bounds.
         rough(u) = (u[1] - 0.3)^2 + (u[2] + 0.2)^2 + 1e-3 * floor(20 * u[1])
@@ -330,7 +330,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test polished.evaluations > plain.evaluations
     end
 
-    @testset "several starts" begin
+    @full_testset "several starts" begin
         search = multistart(both; candidates = 6, starts = 2, quiet = true)
         @test length(search.results) == 3 && length(search.candidate_objectives) == 6
         @test search.best.objective == minimum(r.objective for r in search.results)
@@ -356,7 +356,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test_throws r"no start of the calibration succeeds" multistart(nowhere; candidates = 4, starts = 2, quiet = true)
     end
 
-    @testset "likelihood profile" begin
+    @full_testset "likelihood profile" begin
         result = calibrate(sulfur; quiet = true)
         profile = likelihood_profile(sulfur, result, "sulfur"; points = 5)
         @test length(profile.values) == 6                    # 5 points and the optimum
@@ -376,7 +376,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test_throws ArgumentError likelihood_profile(sulfur, result, "rate")
     end
 
-    @testset "sensitivity indices on the function of Ishigami" begin
+    @full_testset "sensitivity indices on the function of Ishigami" begin
         # f = sin x1 + 7 sin^2 x2 + 0.1 x3^4 sin x1 on [-pi, pi]^3: known indices.
         ishigami(x) = (z = pi .* (2 .* x .- 1); [sin(z[1]) + 7 * sin(z[2])^2 + 0.1 * z[3]^4 * sin(z[1])])
         indices = sobol(ishigami, 3; samples = 8192, bootstrap = 100)
@@ -403,7 +403,7 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         @test maximum(abs, flat.sigma) < 1e-12
     end
 
-    @testset "sensitivity of a calibration problem" begin
+    @full_testset "sensitivity of a calibration problem" begin
         screening = morris(both; trajectories = 2)
         @test screening.names == ["rate", "sulfur"] && screening.outputs == ["iron", "sulfate", "total"]
         @test screening.simulations == 6 && screening.failed == 0

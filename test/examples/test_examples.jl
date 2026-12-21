@@ -43,7 +43,52 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
         @test only(e.time for e in result(example, :simulation).events if e.kind == :appearance) ≈ 277.7 atol = 0.5
         @test countlines(joinpath(EXAMPLE_OUTPUT, "results.csv")) > 100
     end
-    @testset "03_hubau_abiotic_leaching" begin
+    # In both levels: every configuration and campaign file of examples 3 to 6 is read, and
+    # one model of each example is simulated over a short time. What these examples compute
+    # (stored calibrations, profiles, tables) is checked by the full level.
+    @testset "examples 3 to 6: files read, short simulation" begin
+        # Example, model simulated, short interval in its unit of time (days, days, days, s).
+        short = [("03_hubau_abiotic_leaching", "config.yaml", (0.0, 0.05)),
+            ("04_hubau_bioleaching", "config_55.yaml", (0.0, 0.05)),
+            ("05_makinen_pulp_density", "config_50.yaml", (-0.04, 0.01)),
+            ("06_gypsum_nucleation_growth", "config_50mM_21C.yaml", (0.0, 600.0))]
+        for (name, model, span) in short
+            directory = joinpath(examples, name)
+            files = filter(endswith(".yaml"), readdir(directory))
+            configs = filter(!startswith("campaign"), files)
+            @test model in configs
+            # The warnings of these files are those of the examples themselves.
+            Logging.with_logger(Logging.NullLogger()) do
+                available = try
+                    isdir(observations_path(load_config(joinpath(directory, model))))
+                catch
+                    false
+                end
+                for file in configs
+                    config = load_config(joinpath(directory, file))
+                    # A file is built as it stands. Two files of example 4, whose calibration
+                    # parameters set several coefficients of a reaction at once, hold these
+                    # coefficients rounded: their model is the one that their calibration
+                    # problem builds, which needs the measured data.
+                    linked = any(p -> haskey(p, "targets"), get(get(config.sections, "calibration", Dict()), "parameters", []))
+                    built = try
+                        ReactorModel(config)
+                    catch
+                        linked && available ? ReactorModel(CalibrationProblem(config, (0.0, 1.0)).config) : nothing
+                    end
+                    (linked && !available && built === nothing) || @test built isa ReactorModel
+                end
+                for file in setdiff(files, configs)
+                    available || continue
+                    @test !isempty(load_campaign(joinpath(directory, file)).trials)
+                end
+                simulation = simulate(load_config(joinpath(directory, model)), span)
+                @test simulation.element_error < 1e-8
+                @test last(simulation.solution.t) == span[2]
+            end
+        end
+    end
+    @full_testset "03_hubau_abiotic_leaching" begin
         directory = joinpath(examples, "03_hubau_abiotic_leaching")
         # The measured data are not part of the package: the example is run only when
         # their directory is there.
@@ -60,17 +105,20 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
         paths = ["solids/Gangue/dissolution/rate", "reactions/oxidation by oxygen/law/k_ref",
             "solids/Pyrite/dissolution/k_ref", "solids/Pyrite/dissolution/coproducts/S(alpha)",
             "solids/Ore jarosite/precipitation/k"]
-        for values in ([0.541, 0.57, 0.0168, 0.483, 3.13e-5], [2.85, 2.89, 0.0329, 0.656, 5.02e-5],
-            [0.301, 1.34, 0.35, 0.571, 0.00883])
-            simulation = simulate(with_values(variant, paths .=> values), (0.0, 24.0))
-            @test simulation.element_error < 1e-8
+        # These sets take the rate law of pyrite outside the domain of its data: warned.
+        @test_logs (:warn, r"the oxidised to reduced ratio went from") match_mode = :any begin
+            for values in ([0.541, 0.57, 0.0168, 0.483, 3.13e-5], [2.85, 2.89, 0.0329, 0.656, 5.02e-5],
+                [0.301, 1.34, 0.35, 0.571, 0.00883])
+                simulation = simulate(with_values(variant, paths .=> values), (0.0, 24.0))
+                @test simulation.element_error < 1e-8
+            end
         end
         # A constant replaced in the configuration is designated by its species in a path.
         shifted = with_values(config, ["logk_overrides/Jarosite(H)/log_k" => -6.16])
         @test saturation_index(initial_state(shifted), "Jarosite(H)") ≈ saturation_index(initial_state(config), "Jarosite(H)") - 1 atol = 1e-8
         @test_throws ArgumentError with_values(config, ["logk_overrides/Quartz/log_k" => 1.0])
         # A failed integration tells where it stopped.
-        failure = try
+        failure = @test_logs (:warn, r"maxiters is needed") match_mode = :any try
             simulate(variant, (0.0, 24.0); maxiters = 20)
         catch error
             error
@@ -122,7 +170,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
                 # and the objective stored.
                 @test [deviations[variant][name] for name in run.fit["series"]] ≈
                       (haskey(run.fit, "rms") ? run.fit["rms"] : run.fit["rms_after"]) rtol = 1e-2
-                @test calibration_objective(run.problem, run.values) ≈ run.fit["objective"] rtol = 1e-3
+                @test calibration_objective(run.problem, run.values) ≈ run.fit["objective"] rtol = 1e-4
             end
             # The reference and the variant without copper have the biology of the tests
             # with nutrients (example 4, step A); the third has its activity calibrated.
@@ -150,7 +198,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
         end
     end
 
-    @testset "04_hubau_bioleaching" begin
+    @full_testset "04_hubau_bioleaching" begin
         directory = joinpath(examples, "04_hubau_bioleaching")
         available = try
             isdir(observations_path(load_config(joinpath(directory, "config_N55.yaml"))))
@@ -176,7 +224,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             end
             # The stored calibration goes with the versioned configurations.
             @test fit !== nothing && fit["parameters"] == [p.name for p in campaign.parameters if p.calibrate]
-            @test result(example, :OBJECTIVE) ≈ fit["objective"] rtol = 1e-3
+            @test result(example, :OBJECTIVE) ≈ fit["objective"] rtol = 1e-4
             # Gene copies at day 14 within twice their uncertainty (0.3 in log10), a
             # biomass at day 7 more than ten times smaller without inoculum than with
             # it, and cells of the test of Fig. 3 that start from their count and grow.
@@ -240,7 +288,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
                 @test simulation.charge_error < 1e-8
             end
             @test fit_T !== nothing && fit_T["parameters"] == [p.name for p in campaign_T.parameters if p.calibrate]
-            @test result(example, :OBJECTIVE_T) ≈ fit_T["objective"] rtol = 1e-3
+            @test result(example, :OBJECTIVE_T) ≈ fit_T["objective"] rtol = 1e-4
             # The potassium removed and the elemental sulfur oxidised are within 1.5 times
             # their given uncertainties of the measurements.
             for (trial, simulation) in zip(campaign_T.trials, simulations_T), (name, sigma) in (("K_removed", 5.0), ("S0_oxidised", 11.0))
@@ -298,7 +346,8 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
                 ["$name[KCC]" => calibrated_A["$name[N55_fig3]"] for name in ("soluble_cobalt", "soluble_iron", "ferric_iron")]))[1]
             push!(assignments, "temperature" => 328.15, "reactions/oxidation by oxygen/law/k_ref" => 1.62,
                 "biology/biomass/initial" => 8.9643e11)
-            at_55 = simulate(with_values(only(single.trials).problem.config, assignments), (0.0, 14.0); reltol = 1.0e-4, maxiters = 3000)
+            at_55 = @test_logs (:warn, r"the oxidised to reduced ratio went from") match_mode = :any simulate(
+                with_values(only(single.trials).problem.config, assignments), (0.0, 14.0); reltol = 1.0e-4, maxiters = 3000)
             step_A = result(example, :SIMULATIONS)[4]
             for name in ("Gangue", "Pyrite", "Goethite", "FeS-alt", "Biomass", "S(alpha)")
                 @test solid_amount(at_55, name, 14.0) ≈ solid_amount(step_A, name, 14.0) rtol = 1e-6
@@ -328,7 +377,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             end
             entry = stored_fit("exponential", "fixed")
             problem = Base.invokelatest(result(decisive, :problem), "exponential", "fixed")
-            @test calibration_objective(problem, entry["parameters"] .=> Float64.(entry["values"])) ≈ entry["objective"] rtol = 1e-3
+            @test calibration_objective(problem, entry["parameters"] .=> Float64.(entry["values"])) ≈ entry["objective"] rtol = 1e-4
             copper = only(p for p in Base.invokelatest(result(decisive, :problem), "linear", "copper").parameters if p.name == "copper")
             @test copper.prior == (656.64, 1.0)
             # Balances written into the stored calibrations: the cobalt of the ore is
@@ -357,7 +406,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             @test "sulfur_ferric" in calibrated(sulfur) && !("sulfur_acid" in calibrated(sulfur))
             @test base["sulfur_acid"] == 0
             values = [name => get(base, name, 0.0) for name in calibrated(sulfur)]
-            @test calibration_objective(sulfur, values) ≈ entry["objective"] rtol = 1e-3
+            @test calibration_objective(sulfur, values) ≈ entry["objective"] rtol = 1e-4
             # With all of it reducing ferric iron, the reduced pool ends as elemental sulfur.
             reduced = simulate(sulfur, [name => (name == "sulfur_ferric" ? 1.0 : value) for (name, value) in values])
             @test reduced.element_error < 1e-8 && reduced.charge_error < 1e-8
@@ -369,7 +418,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
         end
     end
 
-    @testset "05_makinen_pulp_density" begin
+    @full_testset "05_makinen_pulp_density" begin
         directory = joinpath(examples, "05_makinen_pulp_density")
         available = try
             isdir(observations_path(load_config(joinpath(directory, "config_50.yaml"))))
@@ -400,7 +449,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             @test (feeds["acid"]["reagent"], feeds["base"]["reagent"]) == ("H2SO4", "NaOH")
             # The stored calibration goes with the versioned configuration.
             @test fit !== nothing && fit["parameters"] == [p.name for p in calibrated.parameters if p.calibrate]
-            @test result(example, :OBJECTIVE) ≈ fit["objective"] rtol = 1e-3
+            @test result(example, :OBJECTIVE) ≈ fit["objective"] rtol = 1e-4
             values = result(example, :VALUES)
             simulations = result(example, :SIMULATIONS)
             for name in ("50", "100")
@@ -483,7 +532,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             best = families[2]
             @test best["objective"] ≈ minimum(objectives) rtol = 1e-6
             stored_values(entry) = [name => Float64(value) for (name, value) in zip(entry["parameters"], entry["values"])]
-            @test calibration_objective(capacity, stored_values(best)) ≈ best["objective"] rtol = 1e-3
+            @test calibration_objective(capacity, stored_values(best)) ≈ best["objective"] rtol = 1e-4
             # The five starts of that family end at the same point.
             @test all(==("converged"), best["status_of_each_start"])
             @test maximum(best["objective_of_each_start"]) - best["objective"] < 0.2
@@ -516,7 +565,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             @test length(objectives) == 8
             best = families[1]
             @test best["objective"] ≈ minimum(objectives) rtol = 1e-6
-            @test calibration_objective(alone, stored_values(best)) ≈ best["objective"] rtol = 1e-3
+            @test calibration_objective(alone, stored_values(best)) ≈ best["objective"] rtol = 1e-4
             @test all(family -> Dict(zip(family["parameters"], family["values"]))["half_saturation"] > 5.0e-3, families)
             @test abs(families[2]["objective"] - best["objective"]) < 0.5
             # With these values the test at 50 g/L, predicted, is far from its calibration.
@@ -527,7 +576,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
         end
     end
 
-    @testset "06_gypsum_nucleation_growth" begin
+    @full_testset "06_gypsum_nucleation_growth" begin
         directory = joinpath(examples, "06_gypsum_nucleation_growth")
         available = try
             isdir(observations_path(load_config(joinpath(directory, "config_50mM_21C.yaml"))))
@@ -630,7 +679,7 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             problems, objectives = result(example, :PROBLEMS), result(example, :OBJECTIVES)
             fit(name) = TOML.parsefile(joinpath(directory, "calibration", "fit_$name.toml"))
             for name in result(example, :CURVES)
-                @test objectives[name] ≈ fit(name)["objective"] rtol = 2e-3
+                @test objectives[name] ≈ fit(name)["objective"] rtol = 1e-4
                 @test fit(name)["points"] == 249 && length(fit(name)["groups"]) == 8
             end
             curves, written = table(joinpath(directory, "results.csv")), table(joinpath(EXAMPLE_OUTPUT, "results.csv"))

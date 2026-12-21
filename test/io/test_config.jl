@@ -17,9 +17,9 @@ end
         config = load_config(path)
         system = config.system
 
-        # Selected species, shown in the test log.
-        show(stdout, MIME"text/plain"(), config)
-        println()
+        # Selected species, shown in the test log when it is verbose.
+        show(REPORT, MIME"text/plain"(), config)
+        println(REPORT)
 
         @test config.temperature == 298.15
         @test config.activity_model == :bdot
@@ -73,7 +73,9 @@ end
         @test_throws ArgumentError initial_state(config)
         # They come back by name, or all together with an empty reference list.
         @test "HS-" ∈ species_names(load_text(base * "redox_equilibrium: [HS-]\n").system.secondary)
-        @test "H2" ∈ species_names(load_text(base * "redox_reference: []\n").system.secondary)
+        # At this temperature the polynomial of one species leaves its tabulated values: warned.
+        everything = @test_logs (:warn, r"the database polynomial and the tabulated values differ") match_mode = :any load_text(base * "redox_reference: []\n")
+        @test "H2" ∈ species_names(everything.system.secondary)
 
         # Totals must be neutral, unless a component balances the charge.
         totals = base * "solution:\n  totals: {H+: 0.2, SO4-2: 0.12, Fe+2: 0.03}\n"
@@ -106,7 +108,8 @@ end
                 log_k: -4.50
                 source: "anchored on Anhydrite Thermoddem + offset from a publication"
             """
-        config = load_text(text)
+        # A constant given without its reaction is read as that of the dissociation: warned.
+        config = @test_logs (:warn, r"log K override of") match_mode = :any load_text(text)
         record = only(config.overrides)
         @test record.name == "Gypsum"
         @test record.source == "anchored on Anhydrite Thermoddem + offset from a publication"
@@ -116,16 +119,17 @@ end
         # The source is mandatory; unknown species and unknown keys are refused.
         head = "components: [H2O, H+, SO4-2, Ca+2]\nsolids: [{name: Gypsum}]\nlogk_overrides:\n"
         @test_throws ArgumentError load_text(head * "  - {species: Gypsum, log_k: -4.5}\n")
-        @test_throws ArgumentError load_text(head * "  - {species: Gypsum, log_k: -4.5, source: ''}\n")
-        @test_throws ArgumentError load_text(head * "  - {species: Calcite, log_k: -4.5, source: x}\n")
+        @test_logs (:warn, r"log K override of") match_mode = :any (@test_throws ArgumentError load_text(head * "  - {species: Gypsum, log_k: -4.5, source: ''}\n"))
+        @test_logs (:warn, r"log K override of") match_mode = :any (@test_throws ArgumentError load_text(head * "  - {species: Calcite, log_k: -4.5, source: x}\n"))
         @test_throws ArgumentError load_text(head * "  - {species: Gypsum, log_k: -4.5, source: x, unit: y}\n")
-        @test load_text(head * "  - {species: Gypsum, log_k: -4.5, source: x, kind: mineral}\n").overrides[1].kind == :mineral
+        mineral = @test_logs (:warn, r"log K override of") match_mode = :any load_text(head * "  - {species: Gypsum, log_k: -4.5, source: x, kind: mineral}\n")
+        @test mineral.overrides[1].kind == :mineral
         # Modes read from the file.
         two = "components: [H2O, H+, SO4-2, Ca+2]\nsolids: [{name: Gypsum}, {name: Anhydrite}]\nlogk_overrides:\n"
-        relative = load_text(two * "  - {species: Gypsum, log_k: -4.5, source: x, relative_to: Anhydrite}\n")
+        relative = @test_logs (:warn, r"log K override of") match_mode = :any load_text(two * "  - {species: Gypsum, log_k: -4.5, source: x, relative_to: Anhydrite}\n")
         @test relative.overrides[1].mode == :relative_to
         @test relative.overrides[1].reference == "Anhydrite"
-        value = load_text(two * "  - {species: Gypsum, log_k: -4.5, source: x, mode: value, delta_h: -1000.0}\n")
+        value = @test_logs (:warn, r"log K override of") match_mode = :any load_text(two * "  - {species: Gypsum, log_k: -4.5, source: x, mode: value, delta_h: -1000.0}\n")
         @test value.overrides[1].mode == :value
         @test_throws ArgumentError load_text(two * "  - {species: Gypsum, log_k: -4.5, source: x, mode: other}\n")
         @test_throws ArgumentError load_text(two * "  - {species: Gypsum, log_k: -4.5, source: x, delta_h: 1.0}\n")

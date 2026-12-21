@@ -268,9 +268,9 @@ const PROFILES = Dict((name, parameter) => TOML.parsefile(joinpath(OUTPUT, "prof
                       for (name, parameters) in PROFILED for parameter in parameters)
 println("\n== Likelihood profiles: 95 % interval ==")
 for (name, parameters) in PROFILED, parameter in parameters
-    profile = PROFILES[(name, parameter)]
+    stored_profile = PROFILES[(name, parameter)]
     @printf("  %-20s %-5s [%.4g, %.4g] within bounds [%.4g, %.4g]: bounded below %s, above %s\n", name, parameter,
-        profile["interval"]..., extrema(profile["values"])..., profile["bounded"]...)
+        stored_profile["interval"]..., extrema(stored_profile["values"])..., stored_profile["bounded"]...)
 end
 
 # Calibration on the induction times alone and its sensitivities.

@@ -36,7 +36,55 @@ For reference, the repository follows these rules:
 
 - No species or reaction is hard-coded: the chemistry comes from the database and from
   YAML files.
-- Every module comes with its tests. Nothing is merged if the tests fail.
+- Every module comes with its tests. Nothing is merged if the tests fail (see
+  [Tests](#tests)).
 - Small atomic commits, with messages of the form `type: description`
   (`feat`, `fix`, `test`, `docs`, `chore`).
 - Never committed: Fortran sources, article PDFs, unpublished data.
+
+## Tests
+
+The suite has two levels, chosen by the environment variable `MR_TEST_LEVEL`.
+
+| Level | What it runs | Duration (one thread) |
+|---|---|---|
+| `fast` (default) | Everything but the calibrations, the likelihood profiles, the sensitivity analyses and the complete run of examples 3 to 6. For these four examples it reads every configuration and campaign file and simulates one model over a short time | about 7 min with `--optimize=1`, 20 min without |
+| `full` | The whole suite | about 12 min with `--optimize=1`, 33 min without |
+
+```
+julia --project=. -O1 -e 'using Pkg; Pkg.test()'                        # fast
+MR_TEST_LEVEL=full julia --project=. -e 'using Pkg; Pkg.test()'         # full
+```
+
+- The level is printed at the start of the run. In the fast level, each test set left to
+  the full level is recorded as skipped ("Broken" in the summary), and their names are
+  listed at the end.
+- Most of the time of the suite is compilation, not computation: the solver is compiled
+  again for every structure of model. `-O1` (optimisation level 1) compiles faster; it is
+  what the fast level uses on continuous integration. The full level keeps the default
+  optimisation, that of a user.
+- The tests print nothing but what is unexpected. The tables that some of them can show (a
+  comparison with a reference, a count of steps) are printed with `MR_TEST_VERBOSE=true`.
+- Continuous integration runs the fast level on Julia 1.10 on every push to `main` and
+  every pull request, and the full level on Julia 1.10 and on the latest release on a
+  version tag, once a week, and on a manual run that asks for it.
+
+**Before a pull request that touches the package or the examples**, the full level is run
+locally and its result is written in the body of the pull request.
+
+### Stored results of the examples
+
+The full level compares the objectives of the stored calibrations of the examples with
+their recomputed values at 1e-4 in relative. A closer comparison, to 13 digits, only
+holds on one machine with one kernel of the linear algebra library: from one kernel of
+OpenBLAS to another, the objectives differ in their sixth digit. To check that a change
+moves no result, run before and after it, with the kernel fixed:
+
+```
+OPENBLAS_CORETYPE=HASWELL julia --project=. tools/regression/objectives.jl > before.txt
+OPENBLAS_CORETYPE=HASWELL julia --project=. tools/regression/objectives.jl > after.txt
+diff before.txt after.txt
+```
+
+Any kernel that the processor supports will do (`HASWELL`, `SKYLAKEX`, `ZEN`, `PRESCOTT`,
+...), provided it is the same for both runs.
