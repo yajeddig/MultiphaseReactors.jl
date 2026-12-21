@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 Younes AJEDDIG
+
+# Model simulated while the package is precompiled (src/precompile/workload.jl), so that
+# the first simulation of a session does not wait for the compilation of the solver.
+#
+# It is not an example: a small system that goes through the laws used most often, with
+# arbitrary constants. Nothing here is calibrated or meant to be compared with data.
+#
+#   - dissolution by an affinity law (anhydrite) and by an electrochemical law (pyrite);
+#   - precipitation by nucleation and growth (gypsum) and by the empirical law with a
+#     delay (jarosite), the latter on a solid solution;
+#   - biological oxidation of ferrous iron;
+#   - regulation of the pH: an acid added by a controller, a base added continuously.
+#
+# Times are in days. Species are designated by their Thermoddem names.
+
+temperature: 303.15           # K
+components: [H2O, H+, SO4-2, Fe+2, Fe+3, K+, Ca+2, Na+]
+redox_couple: [Fe+3, Fe+2]
+
+solution:
+  water_mass: 1.0             # kg
+  recipe:                     # mol per kg of water
+    FeSO4: 0.01
+    Fe2(SO4)3: 0.02
+    K2SO4: 0.02
+    Na2SO4: 0.01
+  pH: {target: 1.8, adjust_with: H2SO4}
+
+solids:
+  - name: Pyrite
+    formula: {Fe: 1, S: 2}
+    molar_volume: 23.94e-6
+    initial: {amount: 0.05}
+    surface: {model: monosize, d0: 10.0e-6}
+    dissolution:
+      law: electrochemical
+      k_ref: 2.0e-3
+      order: 0.5
+      coproducts: {S(alpha): 0.7}
+  - name: Anhydrite
+    initial: {amount: 0.02}
+    surface: {model: monosize, d0: 50.0e-6}
+    dissolution: {law: tst, k_ref: 1.0e-2, dissolution_only: true}
+  - name: Gypsum
+    precipitation:
+      law: nucleation_growth
+      A_n: 1.0e12
+      B_n: 5.0
+      k_g: 1.0
+      order: 2
+  - name: Jarosite
+    solid_solution:
+      end_members: [Jarosite(K), Jarosite(H)]
+      mixing: ideal
+    initial: 0
+    precipitation: {law: nucleation, k: 1.0e-3, order: 2, omega_crit: 1.1, t_induction: 0.05}
+
+biology:
+  model: monod_pirt
+  reaction: {Fe+2: -1, H+: -1, Fe+3: 1, H2O: 0.5}
+  mu_max: 1.0
+  activity: 5.0e-13
+  Ks: 1.0e-3
+  biomass: {initial: 1.0e+10}
+
+reactor:
+  feeds:
+    - name: acid
+      reagent: H2SO4
+      trigger: {type: controller, variable: pH, range: [1.5, 2.0]}
+    - name: base
+      reagent: NaOH
+      trigger: {type: proportional, variable: pH, range: [1.5, 2.0], time_constant: 0.01}

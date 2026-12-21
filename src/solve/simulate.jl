@@ -227,19 +227,99 @@ end
 # growth of the step to a factor of ten while the traces build up.
 start_ramp(t0::Float64, t1::Float64) = [t0 + (t1 - t0) * 10.0^k for k in -14:-5]
 
+# The events of a simulation, in a form whose type does not depend on the model.
+#
+# The solver is compiled for the type of its callbacks. One callback per event would make
+# that type depend on the number of events, so on the model, and the solver would be
+# compiled again for every structure of model. The events that depend on the state are
+# gathered in one vector callback, those at a given time in one discrete callback: the
+# conditions and the effects are kept in vectors, and called through them.
+
+# An event that depends on the state: `condition(u, t, integrator)` on the values of the
+# state, `up(integrator)` when it rises through zero, `down(integrator)` when it falls
+# through zero. `nothing` in a direction: no effect in that direction.
+struct StateEvent
+    condition::Any
+    up::Any
+    down::Any
+end
+
+# An event at a given time: `condition(t)`, and `effect(integrator)`.
+struct DatedEvent
+    condition::Any
+    effect::Any
+end
+
+# Conditions of all the state events. They are evaluated on the values of the state: when
+# the simulation is differentiated, the dates of the events carry no derivative.
+struct StateConditions
+    events::Vector{StateEvent}
+end
+function (conditions::StateConditions)(out, u, t, integrator)
+    state, instant = plain(u), plain(t)
+    for (i, event) in enumerate(conditions.events)
+        out[i] = event.condition(state, instant, integrator)::Float64
+    end
+    return nothing
+end
+
+# Effects of the state events that cross zero at the same time. `crossings[i]` is 1 when
+# the condition of event `i` rises through zero, -1 when it falls, 0 otherwise. The events
+# that cross together are applied together, in the order of their declaration. A crossing
+# in a direction that has no effect leaves the state as it is: the step has stopped at the
+# crossing, and the integration goes on.
+struct StateEffects
+    events::Vector{StateEvent}
+end
+function (effects::StateEffects)(integrator, crossings::AbstractVector)
+    applied = false
+    for (i, event) in enumerate(effects.events)
+        crossing = crossings[i]
+        crossing == 0 && continue
+        effect = crossing > 0 ? event.up : event.down
+        effect === nothing && continue
+        effect(integrator)
+        applied = true
+    end
+    applied || mark_modified!(integrator, false)
+    return nothing
+end
+# Older versions of the solver interface give the index of one event, without its direction.
+(effects::StateEffects)(integrator, index::Integer) = throw(ArgumentError(
+    "this version of the solver interface (SciMLBase, DiffEqBase) is not supported: update the packages"))
+
+# The dated events are applied together, in the order of their declaration, when the
+# condition of one of them holds: the state is then saved once before and once after.
+struct DatedCondition
+    events::Vector{DatedEvent}
+end
+function (condition::DatedCondition)(u, t, integrator)
+    instant = plain(t)
+    return any(event -> event.condition(instant)::Bool, condition.events)
+end
+struct DatedEffects
+    events::Vector{DatedEvent}
+end
+function (effects::DatedEffects)(integrator)
+    instant = plain(integrator.t)
+    for event in effects.events
+        (event.condition(instant)::Bool) && event.effect(integrator)
+    end
+    return nothing
+end
+
 function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::Vector{Float64},
     sources::Vector{Float64}, solid_thresholds::Vector{Float64})
     model = simulator.model
     runtime = simulator.runtime
     L = model.layout
-    callbacks = Any[]
     stops = Float64[]
-    # The conditions of the events are evaluated on the values of the state: when the
-    # simulation is differentiated, the dates of the events carry no derivative.
-    continuous(condition, up, down) = ContinuousCallback(
-        (u, t, integrator) -> condition(plain(u), plain(t), integrator), up, down)
-    discrete(condition, affect!; options...) = DiscreteCallback(
-        (u, t, integrator) -> condition(plain(u), plain(t), integrator), affect!; options...)
+    # Events that depend on the state: a condition, the effect when it rises through zero
+    # and the effect when it falls through zero (`nothing`: no effect in that direction).
+    state_events = StateEvent[]
+    continuous(condition, up, down) = (push!(state_events, StateEvent(condition, up, down)); nothing)
+    # Events at a given time: a condition on the time, and the effect.
+    dated_events = DatedEvent[]
     # After an event: release what must be, recompute the speciation, check it.
     finish!(integrator) = begin
         release!(integrator.u, simulator, integrator.t, thresholds, sources)
@@ -257,8 +337,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         end
         mark_modified!(integrator, false)
     end
-    push!(callbacks, discrete((u, t, integrator) -> true, track!;
-        save_positions = (false, false)))
+    tracking = DiscreteCallback((u, t, integrator) -> true, track!; save_positions = (false, false))
 
     # Exhaustion of a solid consumed by a reaction. The trace left reacts at once, so
     # that the balance stays exact.
@@ -282,7 +361,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             record!(simulator, integrator.t, :exhaustion, solid.name)
             finish!(integrator)
         end
-        push!(callbacks, continuous(condition, nothing, exhaust!))
+        continuous(condition, nothing, exhaust!)
     end
 
     # A reagent added at once can take the solution beyond the threshold of a solid without
@@ -309,7 +388,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             switch_on!(integrator)
             finish!(integrator)
         end
-        push!(callbacks, continuous(appear_condition, appear!, nothing))
+        continuous(appear_condition, appear!, nothing)
         push!(appearances, integrator -> appear_condition(plain(integrator.u), plain(integrator.t), integrator) > 0 &&
                                          switch_on!(integrator))
 
@@ -328,7 +407,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             record!(simulator, integrator.t, :exhaustion, solid.name)
             finish!(integrator)
         end
-        push!(callbacks, continuous(vanish_condition, nothing, vanish!))
+        continuous(vanish_condition, nothing, vanish!)
     end
 
     # Appearance and disappearance of the solid solutions: the phase as a whole.
@@ -347,7 +426,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             switch_on!(integrator)
             finish!(integrator)
         end
-        push!(callbacks, continuous(appear_condition, appear!, nothing))
+        continuous(appear_condition, appear!, nothing)
         push!(appearances, integrator -> appear_condition(plain(integrator.u), plain(integrator.t), integrator) > 0 &&
                                          switch_on!(integrator))
 
@@ -369,7 +448,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             record!(simulator, integrator.t, :exhaustion, phase.name)
             finish!(integrator)
         end
-        push!(callbacks, continuous(vanish_condition, nothing, vanish!))
+        continuous(vanish_condition, nothing, vanish!)
     end
 
     # Components that vanish are frozen; they are released when produced again.
@@ -391,7 +470,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             record!(simulator, integrator.t, :freeze, name)
             mark_modified!(integrator, true)
         end
-        push!(callbacks, continuous(freeze_condition, nothing, freeze!))
+        continuous(freeze_condition, nothing, freeze!)
         # A frozen component accumulates what produces it (a regulation that starts to add
         # a component absent until then): it is released once its total is above the trace.
         release_condition = (u, t, integrator) -> runtime.frozen[c] ? u[c] - 2 * thresholds[c] : -1.0
@@ -408,7 +487,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             end
             finish!(integrator)
         end
-        push!(callbacks, continuous(release_condition, release_now!, nothing))
+        continuous(release_condition, release_now!, nothing)
     end
 
     proton = any(e -> e isa Controller, model.events) ? proton_index(model.system) : 0
@@ -421,7 +500,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                 finish!(integrator)
                 appear_after!(integrator)
             end
-            push!(callbacks, discrete((u, t, integrator) -> t == event.time, act!))
+            push!(dated_events, DatedEvent(t -> t == event.time, act!))
         elseif event isa Withdrawal
             push!(stops, event.time)
             act! = integrator -> begin
@@ -437,7 +516,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                 record!(simulator, integrator.t, :withdrawal, event.name, event.fraction)
                 finish!(integrator)
             end
-            push!(callbacks, discrete((u, t, integrator) -> t == event.time, act!))
+            push!(dated_events, DatedEvent(t -> t == event.time, act!))
         elseif event isa Controller
             condition = (u, t, integrator) -> event.rising ?
                                               solution_pH(u, simulator, proton) - event.threshold :
@@ -449,7 +528,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                 finish!(integrator)
                 appear_after!(integrator)
             end
-            push!(callbacks, continuous(condition, act!, nothing))
+            continuous(condition, act!, nothing)
         end
     end
 
@@ -459,11 +538,16 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         append!(stops, filter(isfinite, series))
     end
     feed_times = Set(t for f in model.feeds for t in f.times if isfinite(t))
-    isempty(feed_times) || push!(callbacks, discrete(
-        (u, t, integrator) -> t in feed_times && any(runtime.frozen),
+    isempty(feed_times) || push!(dated_events, DatedEvent(
+        t -> t in feed_times && any(runtime.frozen),
         integrator -> release!(integrator.u, simulator, integrator.t, thresholds, sources) ?
                       finish!(integrator) : mark_modified!(integrator, false)))
-    return CallbackSet(callbacks...), sort!(unique!(stops))
+    # The vector callback needs one condition at least.
+    isempty(state_events) && continuous((u, t, integrator) -> 1.0, nothing, nothing)
+    return CallbackSet(
+        VectorContinuousCallback(StateConditions(state_events), StateEffects(state_events), length(state_events)),
+        tracking, DiscreteCallback(DatedCondition(dated_events), DatedEffects(dated_events))),
+    sort!(unique!(stops))
 end
 
 # Amount of reagent that brings the solution to the target pH of a controller.
@@ -628,9 +712,12 @@ function simulate(model::ReactorModel, tspan::Tuple{<:Real,<:Real}; solver::Symb
     weights = equation_weights(model)
     mass = Diagonal([weights; zeros(length(u0) - L.differential)])
     problem = ODEProblem(ODEFunction(WeightedEquations(weights); mass_matrix = mass), u0, (t0, t1), simulator)
-    solution = solve(problem, SOLVERS[solver](); reltol, abstol = tolerances, callback,
-        tstops = vcat(start_ramp(t0, t1), filter(t -> t0 < t < t1, stops)), saveat, maxiters,
-        initializealg = NoInit())
+    # The options are converted to fixed types: the solver is compiled again for every
+    # type of option (a range of times instead of a vector, for instance).
+    solution = solve(problem, SOLVERS[solver](); reltol = Float64(reltol), abstol = tolerances, callback,
+        tstops = vcat(start_ramp(t0, t1), filter(t -> t0 < t < t1, stops)),
+        saveat = saveat isa Number ? Float64(saveat) : collect(Float64, saveat),
+        maxiters = Int(maxiters), initializealg = NoInit())
     successful_retcode(solution) || throw(IntegrationFailure(Symbol(solution.retcode),
         plain(solution.t[end]), plain(solution.u[end]), EventRecord[e for e in runtime.log],
         String[model.system.components[c].name for c in 1:L.nc if runtime.frozen[c]]))

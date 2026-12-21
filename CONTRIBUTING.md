@@ -48,8 +48,8 @@ The suite has two levels, chosen by the environment variable `MR_TEST_LEVEL`.
 
 | Level | What it runs | Duration (one thread) |
 |---|---|---|
-| `fast` (default) | Everything but the calibrations, the likelihood profiles, the sensitivity analyses and the complete run of examples 3 to 6. For these four examples it reads every configuration and campaign file and simulates one model over a short time | about 7 min with `--optimize=1`, 20 min without |
-| `full` | The whole suite | about 12 min with `--optimize=1`, 33 min without |
+| `fast` (default) | Everything but the calibrations, the likelihood profiles, the sensitivity analyses and the complete run of examples 3 to 6. For these four examples it reads every configuration and campaign file and simulates one model over a short time | about 3 min with `--optimize=1` |
+| `full` | The whole suite | about 10 min |
 
 ```
 julia --project=. -O1 -e 'using Pkg; Pkg.test()'                        # fast
@@ -59,9 +59,11 @@ MR_TEST_LEVEL=full julia --project=. -e 'using Pkg; Pkg.test()'         # full
 - The level is printed at the start of the run. In the fast level, each test set left to
   the full level is recorded as skipped ("Broken" in the summary), and their names are
   listed at the end.
-- Most of the time of the suite is compilation, not computation: the solver is compiled
-  again for every structure of model. `-O1` (optimisation level 1) compiles faster; it is
-  what the fast level uses on continuous integration. The full level keeps the default
+- Before the tests, the package is precompiled when it has changed: about one minute,
+  during which a small model is simulated so that the solver is compiled once for all the
+  models (`src/precompile/workload.jl`). The durations above do not count it.
+- `-O1` (optimisation level 1) compiles faster what is still compiled during the tests; it
+  is what the fast level uses on continuous integration. The full level keeps the default
   optimisation, that of a user.
 - The tests print nothing but what is unexpected. The tables that some of them can show (a
   comparison with a reference, a count of steps) are printed with `MR_TEST_VERBOSE=true`.

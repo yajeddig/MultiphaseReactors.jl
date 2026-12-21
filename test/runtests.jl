@@ -85,6 +85,7 @@ try
         # Written from configuration files: needs the helper of io/test_config.jl.
         include("speciation/test_ferric_sulfate.jl")
         include("reactor/test_pathways.jl")
+        include("reactor/test_workload.jl")
         include("io/test_reconciliation.jl")
     end
     @testset "observe" begin

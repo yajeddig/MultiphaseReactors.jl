@@ -19,13 +19,11 @@ using Logging: Logging
 using Random: Random
 using OrdinaryDiffEqBDF: FBDF
 using OrdinaryDiffEqRosenbrock: Rodas5P
-using SciMLBase: SciMLBase, CallbackSet, ContinuousCallback, DiscreteCallback, NoInit,
+using SciMLBase: SciMLBase, CallbackSet, DiscreteCallback, NoInit, VectorContinuousCallback,
     ODEFunction, ODEProblem, solve, successful_retcode
 
-# Tell the integrator whether an event changed the state. The function was renamed
-# between two major versions of SciMLBase, both of which are supported.
-const mark_modified! = isdefined(SciMLBase, :derivative_discontinuity!) ?
-                       SciMLBase.derivative_discontinuity! : SciMLBase.u_modified!
+# Tell the integrator whether an event changed the state.
+const mark_modified! = SciMLBase.derivative_discontinuity!
 using YAML: YAML
 
 export SpeciesClass, PRIMARY, REDOX, COMPLEX, MINERAL, GAS
@@ -103,5 +101,6 @@ include("observe/operators.jl")
 include("calibrate/calibration.jl")
 include("calibrate/joint.jl")
 include("solids/reconciliation.jl")
+include("precompile/workload.jl")
 
 end # module

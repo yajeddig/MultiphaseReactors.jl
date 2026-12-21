@@ -194,8 +194,7 @@
             ("no exhaustion", vanishing(; amount = 0.5, k = 1.5e-6, oxidation = 2e-3), 120, false),
             ("exhaustion", vanishing(; amount = 0.001, k = 2e-4, oxidation = 1e-2), 300, true),
             # Same components, solids, reactions and event types as the coupled scenarios
-            # above: the solver is compiled once per number of callbacks, so these cases
-            # reuse what was compiled there.
+            # above.
             ("exhaustion and acid", vanishing(; amount = 0.001, k = 2e-4, oxidation = 1e-2,
                     events = [Addition(5 * 1440.0, acid, 0.05; name = "acid"),
                         Withdrawal(8 * 1440.0, 0.1; name = "sample")]), 350, true),
@@ -325,5 +324,110 @@
         @test_throws ErrorException make_consistent!(u, reactor; tolerance = 0.0)
         @test_throws ArgumentError simulate(reactor, (0.0, 1.0); solver = :euler)
         @test occursin("unknowns", sprint(show, reactor))
+    end
+
+    # The events are given to the solver in callbacks whose type does not depend on the
+    # model (`build_callbacks`): one vector callback for the events that depend on the state,
+    # one discrete callback for the dated events. The four test sets below hold what this
+    # grouping changes or must keep.
+    acidifying(events; amount = 0.5, k = 2e-5) = begin
+        solids = [pyrite(amount)]
+        ReactorModel(system, model, solution(base); solids, events, reactions = [dissolution(system, solids,
+            "Pyrite", ElectrochemicalRate(k, index("Fe+3"), index("Fe+2"); order = 0.57))])
+    end
+
+    @testset "callbacks of the same type for every model" begin
+        # The solver is compiled for the type of its callbacks: two models with different
+        # solids, reactions and events must give the same one.
+        function callback_type(reactor)
+            runtime = MultiphaseReactors.idle_runtime(reactor, 0.0)
+            simulator = MultiphaseReactors.Simulator(reactor, runtime)
+            tolerances = MultiphaseReactors.absolute_tolerances(reactor, 1e-10)
+            components = 1:reactor.layout.nc
+            callbacks, _ = MultiphaseReactors.build_callbacks(simulator, 1e-8, 100 .* tolerances[components],
+                tolerances[components], 100 .* tolerances[reactor.layout.solid_amount])
+            return typeof(callbacks)
+        end
+        acid = formula_components(system, "H2SO4")
+        bare = ReactorModel(system, model, solution(base))
+        busy = acidifying([Addition(100.0, acid, 0.05), Withdrawal(200.0, 0.1),
+            Controller(acid; threshold = 2.0, target = 1.6)])
+        @test callback_type(bare) === callback_type(busy)
+        @test isconcretetype(callback_type(busy))
+    end
+
+    @testset "state events that cross zero together" begin
+        # Two controllers with the same threshold: their conditions cross zero at the same
+        # time. Both act then, in the order of their declaration: the first brings the pH
+        # to 1.7, the second from there to 1.6.
+        acid = formula_components(system, "H2SO4")
+        reactor = ReactorModel(system, model, solution(base);
+            feeds = [Feed(formula_components(system, "NaOH"), 2e-5)],
+            events = [Controller(acid; threshold = 2.0, target = 1.7, name = "first"),
+                Controller(acid; threshold = 2.0, target = 1.6, name = "second")])
+        simulation = simulate(reactor, (0.0, 6000.0))
+        controls = [e for e in simulation.events if e.kind == :control]
+        @test length(controls) >= 4 && iseven(length(controls))
+        for (first_event, second_event) in Iterators.partition(controls, 2)
+            @test (first_event.name, second_event.name) == ("first", "second")
+            @test first_event.time == second_event.time
+            @test first_event.value > 0 && second_event.value > 0
+            @test pH(aqueous_state(simulation, first_event.time - 1e-6)) ≈ 2.0 atol = 1e-3
+            @test pH(aqueous_state(simulation, first_event.time + 1e-6)) ≈ 1.6 atol = 1e-3
+        end
+        @test simulation.element_error < 1e-8
+    end
+
+    @testset "crossing in the direction that has no effect" begin
+        # A base added at once takes the pH above the threshold of an acid controller,
+        # without crossing it in time; the dissolution of pyrite then brings the pH back
+        # under the threshold. The controller acts on a rise only: at this fall the step
+        # stops at the crossing, nothing is added, and the simulation is that of the same
+        # model without the controller.
+        acid, soda = formula_components(system, "H2SO4"), formula_components(system, "NaOH")
+        addition = Addition(100.0, soda, 0.05; name = "base")
+        controlled = simulate(acidifying([addition, Controller(acid; threshold = 2.0, target = 1.6)]), (0.0, 3000.0))
+        free = simulate(acidifying([addition]), (0.0, 3000.0))
+        @test pH(aqueous_state(controlled, 101.0)) > 2.05
+        @test pH(aqueous_state(controlled, 3000.0)) < 1.95
+        @test !any(e -> e.kind == :control, controlled.events)
+        @test [(e.kind, e.name) for e in controlled.events] == [(e.kind, e.name) for e in free.events]
+        @test pH(aqueous_state(controlled, 3000.0)) ≈ pH(aqueous_state(free, 3000.0)) atol = 1e-6
+        @test solid_amount(controlled, "Pyrite", 3000.0) ≈ solid_amount(free, "Pyrite", 3000.0) rtol = 1e-6
+        @test controlled.element_error < 1e-8
+        # The stop at the crossing leaves saved points; it changes no state.
+        @test 0 <= length(controlled.solution.t) - length(free.solution.t) <= 2
+    end
+
+    @testset "dated events at the same time" begin
+        # An addition and a withdrawal at the same time are applied together, in the order
+        # of their declaration: the state is saved once before them and once after.
+        acid = formula_components(system, "H2SO4")
+        reactor = acidifying([Addition(500.0, acid, 0.05; name = "acid"), Withdrawal(500.0, 0.1; name = "sample")];
+            k = 1.5e-6)
+        simulation = simulate(reactor, (0.0, 1000.0))
+        @test [(e.kind, e.name, e.time) for e in simulation.events if e.kind in (:addition, :withdrawal)] ==
+              [(:addition, "acid", 500.0), (:withdrawal, "sample", 500.0)]
+        # The end of the step, the state before the events, the state after them.
+        at_event = findall(==(500.0), simulation.solution.t)
+        @test length(at_event) == 3
+        @test simulation.solution.u[at_event[1]] == simulation.solution.u[at_event[2]]
+        before, after = aqueous_state(simulation, 500.0 - 1e-6), aqueous_state(simulation, 500.0 + 1e-6)
+        @test pH(after) < pH(before) - 0.1
+        @test after.water_mass ≈ 0.9 * before.water_mass rtol = 1e-3
+        @test simulation.element_error < 1e-8
+    end
+
+    @testset "saved times as a vector or as a range" begin
+        # The options are converted before the solver: a range, a vector of integers or
+        # of reals give the same result, and none compiles the solver again.
+        reactor = acidifying(ReactorEvent[]; k = 1.5e-6)
+        reference = simulate(reactor, (0.0, 1000.0); saveat = collect(0.0:250.0:1000.0))
+        @test reference.solution.t == [0.0, 250.0, 500.0, 750.0, 1000.0]
+        for saveat in (0.0:250.0:1000.0, 0:250:1000, [0, 250, 500, 750, 1000])
+            simulation = simulate(reactor, (0.0, 1000.0); saveat, reltol = 1.0f-6, maxiters = Int32(1_000_000))
+            @test simulation.solution.t == reference.solution.t
+            @test simulation.solution.u == reference.solution.u
+        end
     end
 end

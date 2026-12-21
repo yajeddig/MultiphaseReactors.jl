@@ -290,8 +290,9 @@ differentiated by the implicit function theorem.
 | An event whose date depends on the state (exhaustion, appearance, freezing) between the start and the time considered | Not verified. The dates of the events carry no derivative: the term due to the shift of the date is missing |
 | pH controller | Refused with an error |
 
-The first differentiated simulation of a model compiles a second version of the solver
-for dual numbers, about one more minute.
+A differentiated simulation needs a version of the solver compiled for its dual numbers:
+20 to 30 s at the first use, for each number of derivatives and each function
+differentiated. It is not part of what the package precompiles.
 
 ## Feeds, withdrawals and events
 
@@ -308,6 +309,25 @@ for dual numbers, about one more minute.
 Events detected during the integration: exhaustion of a solid, appearance of a
 precipitate when its saturation ratio exceeds the threshold of its law, crossing of a
 controller threshold. They are listed in `simulation.events`.
+
+### How the events are applied
+
+An event that depends on the state (exhaustion, appearance or disappearance of a solid,
+freezing or release of a component, controller) has a condition, a function of the state
+that crosses zero when the event occurs, and acts in one direction of crossing only. These
+events are watched together; the dated ones (additions, withdrawals, changes of a feed)
+are applied together.
+
+| Situation | What happens |
+|---|---|
+| Several conditions cross zero at the same time | Their events are all applied at that time, each on the state left by the previous one, in the order of their declaration: solids, solid solutions, components, then the events of the model. Two controllers with the same threshold both act |
+| A condition crosses zero in the direction that has no effect: the pH falls back under the threshold of an acid controller, above which a dated addition had taken it | The step stops at the crossing and the state is saved there. Nothing is modified and no event is recorded; the result is that of a run without this stop, to the tolerance of the solver |
+| Two dated events at the same time | Both are applied, in the order of their declaration. The state is saved once before them and once after them |
+
+The date of an event is the root of its condition, found to the last digit of the
+floating-point numbers. That last digit depends on the machine and on the versions of the
+solver packages; the step control then carries the difference to the result, within the
+tolerance of the solver.
 
 ## Consistency and checks
 
@@ -365,8 +385,12 @@ Such a component is frozen, at constant number of unknowns:
   value and is calibrated; with a single test `A_n` and `k_g` are correlated; in a pulp
   the nucleation is heterogeneous and the parameters are effective. All the crystals of a
   solid have the same size: no size distribution, no agglomeration, no breakage.
-- The first simulation of each kind of model takes about one minute of compilation;
-  the next ones take tens of milliseconds.
+- The solver is compiled when the package is precompiled, on a small model
+  (`src/precompile/workload.yaml`): about one minute, at the installation and at every
+  update of the package or of its dependencies. The first simulation of a model then takes
+  one to two seconds more than the next ones, the time to compile the laws that this small
+  model does not use. A differentiated simulation, a solver other than the default one or
+  an activity model other than B-dot are compiled at their first use.
 
 ## Reference
 
