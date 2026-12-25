@@ -11,8 +11,32 @@ the unit of the measurement, with [`observe`](@ref).
 | Redox potential, correlation | [`YuePotential`](@ref), [`NominalPotential`](@ref) | Empirical expression on the nominal ferric/ferrous ratio |
 | Acid consumed | [`ReagentAdded`](@ref) | Cumulative amount of reagent added by a pH controller |
 | Leaching yield | [`SolidConversion`](@ref) | Fraction of a solid that has dissolved |
+| Leaching yield read on the residue | [`ResidueYield`](@ref) | One less the amount of an element held by the solids over what they would hold had they not reacted; for a reactor that is fed and withdrawn |
+| Amount of a mineral | [`MineralAmount`](@ref) | Sum of the solids made of a mineral |
 | Crystallised fraction | [`CrystallisedFraction`](@ref) | Amount of a solid formed since the start, over a reference amount |
 | Induction time | [`InductionTime`](@ref) | Time at which the crystallised fraction reaches a threshold |
+
+## Yield from the leachate and yield from the residue
+
+The yield of a metal is measured in two ways, which a model gives separately:
+
+| Yield | Measured | Operator |
+|---|---|---|
+| From the leachate | Dissolved metal over the metal of the solid that the solution has seen | [`TotalConcentration`](@ref), with `scale = 100 /` (metal of the feed per kg of water), or per reactor in a closed reactor |
+| From the residue | One less the metal left in the solid over the metal of the same solid before leaching | [`ResidueYield`](@ref) |
+
+The two are equal in a closed reactor and in a stirred reactor whose withdrawal takes the
+suspension as it is, also for an element that a solid takes back: the iron of a jarosite
+is absent from the leachate and present in the residue, and lowers both. They differ:
+
+- by what the solution held of the element at the start, or receives from the solution
+  of a feed: the iron of a start-up counts in the leachate only, until it is washed out;
+- by the change of the mass of water, when the yield from the leachate is computed from
+  a concentration (a fraction of a point in the examples);
+- whenever the solid and the solution do not leave the reactor together.
+
+In [`ResidueYield`](@ref) the solids that nucleate and grow are held but never intact:
+what they hold lowers the yield.
 
 ## Correlation of Yue et al. (2016)
 
@@ -89,6 +113,8 @@ observations:
 | `reagent_added` | `controller`, `scale`, `offset` |
 | `solid_conversion` | `solid`, `scale` |
 | `solid_amount` | `solid`, `scale`, `offset` |
+| `mineral_amount` | `mineral`, `scale`, `offset` |
+| `residue_yield` | `element`, `scale`, optional list of `solids` (all of them by default) |
 | `biomass` | `solid` (default `Biomass`; the imposed profile when there is no such solid), `scale` |
 | `crystallised_fraction` | `solid`, `normalisation` (`equilibrium` by default, `final`, or a time), `scale` |
 | `induction_time` | `solid`, `threshold`, `normalisation`, `scale` |
@@ -206,6 +232,8 @@ YuePotential
 ReagentAdded
 SolidConversion
 SolidAmount
+MineralAmount
+ResidueYield
 CrystallisedFraction
 InductionTime
 equilibrium_amount

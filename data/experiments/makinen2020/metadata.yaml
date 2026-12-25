@@ -25,10 +25,26 @@ tests:
     consumptions: "Acid (g of H2SO4 at 95 % per kg): 316 (50 g/L) and 86 (100 g/L). Base (g of NaOH at 50 % per kg): 439 (50 g/L) and 447 (100 g/L)."
     iron: "Dissolved Fe from 8 g/L at the start to 21 g/L (50 g/L) and 23 g/L (100 g/L) at the end of the test"
   fig4_mini_pilote:
-    conditions: "Titanium reactor of 10 L, baffles, 300 rpm, air at 5 L/min, 30 °C, 100 g/L. Start-up: 9 L of medium + 1 L of inoculum + 453 g of FeSO4.7H2O up to +875 mV, then tailings added in doses of 250 g."
-    continuous_phase: "Days 0 to 7: continuous, residence time of 79 h, Eh stable at +810 mV, pH 1.5. Acid: 8 g of H2SO4 at 95 % per kg."
-    batch_phase: "Days 7 to 14: batch (pump stopped), 171 h, NaOH: 214 g of NaOH at 50 % per kg to hold pH 1.5. Eh rises up to +875 mV."
+    conditions: "Titanium reactor of 10 L, baffles, 300 rpm, air at 5 L/min, 30 °C, 100 g/L (section 2.4). Start-up: 9 L of medium + 1 L of inoculum + 453 g of FeSO4.7H2O (0.163 mol/L, that is 9.1 g/L of iron: calculation) oxidised up to +875 mV, then tailings added in doses of 250 g up to 100 g/L, then +875 mV again. Duration of the start-up not given."
+    feed: "Continuous phase: medium of table 3 with 100 g/L of tailings, no FeSO4 added; pH of the feed not given. Residence time of 79 h, that is 0.127 L/h and 12.7 g/h of tailings for 10 L (calculation). The flow was set to hold the Eh at +810 mV."
+    outflow: "Not described. Inlet and outlet flows are equal (caption of Fig. 4)."
+    cells_in_feed: "The tailings were not sterilised (section 2.1): the pulp fed can carry cells."
+    continuous_phase: "Days 0 to 7 of the axis of Fig. 4: continuous, Eh stable at +810 mV. Acid: 8 g of H2SO4 at 95 % per kg of tailings (section 3.3)."
+    batch_phase: "Days 7 to 14 of the axis of Fig. 4: batch (pump stopped). The Eh rises slowly up to +875 mV (data not shown). Base: 214 g of NaOH at 50 % per kg of tailings (section 3.3)."
+    regulation: "pH adjusted by hand with H2SO4 at 95 % and NaOH."
+    residue: "Sampled once, at the end of the test, filtered and washed."
+    yields: "Fig. 4 gives yields from the leachate. The way they are computed is not given, nor the basis of the iron yield. Final yields from the leachate: Co 87, Zn 100, Ni 67, Cu 43, Fe 100 %. Final yields from the solid residue: Co 51, Zn 100, Ni 31, Cu 69, Fe 59 % (texte_mini_pilote.csv)."
     note_iron: "The iron curve has no markers; values read at the sampling dates (status trait_sans_marqueur)."
+    # Points on which the article disagrees with itself, or with what a mass balance allows.
+    inconsistencies:
+      - "Duration of the continuous phase: 7 days (section 2.4, axis of Fig. 4) against 160 h (section 3.3), that is 2.0 residence times."
+      - "Duration of the batch phase: 7 days (axis of Fig. 4) against 171 h (section 3.3). The residence time of 247 h at day 14 on the axis of Fig. 4 is 79 h + 7 days."
+      - "pH: about 1.6 (section 2.4) against 1.5 (section 3.3)."
+      - "Base of the regulation: NaOH 10 M (section 2.4) against a consumption given in NaOH at 50 % (section 3.3)."
+      - "Final yields from the leachate against those from the residue: ratios of 1.71 (Co), 1.69 (Fe), 2.16 (Ni), 1.00 (Zn) and 0.62 (Cu). The authors put the difference down to a possible accumulation of solid in the reactor and to a pulp density that was not followed (section 4)."
+    not_described: "State of the reactor at day 0 (end of the start-up, search for the flow that holds +810 mV), dates of the doses of tailings, biomass."
+    aeration: "0.5 L/min of air per litre of reactor, against 1 L/min per litre in the 1 L reactors."
+    carbon: "Calcite at 1.2 % of the tailings (table 1), against the 2 % of carbonates recommended as a source of carbon (section 4)."
 
 measurements:
   Eh: "Ag/AgCl electrode, 3 M KCl; Eh (SHE) = reading + 210 mV (conversion made by the authors)."
@@ -54,6 +70,7 @@ digitization:
 final_values:
   file: "texte_valeurs_finales.csv: values quoted in the text for the 1 L reactors (already in the entry `tests`), copied in the format of the series to be used as observations. Dates: start and end of each test (14 days at 50 g/L, 20 days at 100 g/L)."
   iron: "Dissolved Fe, g/L, rounded to the g/L in the text. Date of the final sample and volume correction not published. Uncertainty proposed for the modelling: 10 % relative."
+  mini_pilot: "texte_mini_pilote.csv: values quoted in the text for the mini-pilot (sections 2.4, 3.3 and 4), in the format of the series. Dates on the axis of Fig. 4: the continuous phase ends at day 7, the test at day 14 (160 h and 171 h in section 3.3). Eh of the continuous phase given at its two ends; final Eh of the batch phase; acid of the continuous phase and base of the batch phase per kg of tailings, that is 0.0775 mol of H2SO4 and 2.675 mol of NaOH per kg (calculation); final yields from the leachate and from the solid residue."
   acid_base: "Total consumptions per kg of tailings: g of H2SO4 at 95 % and g of NaOH at 50 %. That is, per litre: 0.153 mol of H2SO4 (50 g/L) and 0.083 mol (100 g/L); 0.274 mol of NaOH (50 g/L) and 0.559 mol (100 g/L). The article does not say whether the acid consumed during the pre-oxidation of the FeSO4 (0.144 mol of Fe(II), that is 0.072 mol of H2SO4) is counted. Uncertainty proposed for the base: 10 % relative."
 
 reconciliation:

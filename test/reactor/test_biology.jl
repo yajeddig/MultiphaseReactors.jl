@@ -115,6 +115,48 @@
               0.5 * extent(simulation, "biological oxidation", duration) rtol = 1e-9
     end
 
+    @testset "continuous reactor: substrate of a steady state, washout" begin
+        # A reactor fed with the solution of the start and withdrawn at the dilution rate
+        # D keeps its biomass when the cells grow as fast as they leave and die:
+        #   μ = D + k_d   =>   S = K_s (D + k_d) / (μ_max - D - k_d)   if μ_max > D + k_d
+        # whatever the yield and the maintenance, which set the biomass per kg of water:
+        #   X = D (S_in - S) / ((D + k_d) / Y + m_s)
+        # The test reaction forms no water: the mass of solvent stays that of the start.
+        τ, K, Y = 100.0, 2e-3, 4.0
+        D, water = 1 / τ, initial.water_mass
+        liquor = initial.totals ./ water
+        inlet = liquor[ferrous]
+        function continuous(; mu_max, decay = 0.0, maintenance = 0.0, duration = 60τ)
+            kinetics = MonodPirt([ferrous]; mu_max, half_saturation = K, yield = Y, maintenance, decay)
+            solids = [biomass_solid(system; amount = 0.02)]
+            reactor = ReactorModel(system, model, initial; solids,
+                reactions = biological_oxidation(system, solids,
+                    Dict("Fe+2" => -1.0, "H+" => -1.0, "Fe+3" => 1.0), kinetics),
+                feeds = [Feed(liquor, water / τ)], outflow = Outflow(D))
+            return simulate(reactor, (0.0, duration); reltol = 1e-10, abstol = 1e-13)
+        end
+        function substrate(simulation, t)
+            state = aqueous_state(simulation, t)
+            return state.totals[ferrous] / state.water_mass
+        end
+        for (decay, maintenance) in ((0.0, 0.0), (5e-3, 0.0), (0.0, 1e-3), (5e-3, 1e-3))
+            simulation = continuous(; mu_max = 0.05, decay, maintenance)
+            S = K * (D + decay) / (0.05 - D - decay)
+            @test substrate(simulation, 60τ) ≈ S rtol = 1e-6
+            @test solid_amount(simulation, "Biomass", 60τ) ≈
+                  D * (inlet - S) * water / ((D + decay) / Y + maintenance) rtol = 1e-6
+            @test simulation.element_error < 1e-8
+        end
+        # A growth rate between D and D + k_d: a steady state without the decay, a washout
+        # with it, at the rate μ(S_in) - k_d - D once the substrate is that of the feed.
+        @test substrate(continuous(; mu_max = 0.012, duration = 200τ), 200τ) ≈ K * D / (0.012 - D) rtol = 1e-6
+        simulation = continuous(; mu_max = 0.012, decay = 5e-3, duration = 40τ)
+        net = 0.012 * inlet / (K + inlet) - 5e-3 - D
+        @test net < 0
+        @test solid_amount(simulation, "Biomass", 40τ) / solid_amount(simulation, "Biomass", 20τ) ≈ exp(net * 20τ) rtol = 1e-3
+        @test substrate(simulation, 40τ) ≈ inlet rtol = 1e-5
+    end
+
     @testset "imposed biomass profile" begin
         # Biomass doubling linearly over the run, substrate far above K_s: the rate
         # follows the profile, μ_max X(t) / Y.

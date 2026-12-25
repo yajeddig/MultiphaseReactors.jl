@@ -150,11 +150,50 @@ solver: {method: Rodas5P, rtol: 1.0e-6}
 |---|---|
 | `controller` | `variable: pH`, `range: [low, high]`: an acid is added at `high` to come back to `low`, a base the other way round |
 | `proportional` | `variable: pH`, `setpoint`, `time_constant`: continuous regulation, the reagent is added at a rate proportional to the gap between the activity of H+ and its setpoint. No event: the choice for a calibration. It acts on one side only: an acid when the pH is above the setpoint, a base when it is below. With `range: [low, high]` in place of `setpoint`, an acid holds the upper bound and a base the lower one: an acid and a base with the same range keep the pH between two bounds, and nothing is added between them |
-| `dated` | `times`, `amount` (mol at each date) |
-| `continuous` | `rate` (mol per unit of time) |
+| `dated` | `times`, `amount` (units of the feed at each date; one by default for a dose of solid) |
+| `continuous` | `rate` (units of the feed per unit of time) or, for a pulp, `residence_time`: the pulp brings the water of the initial solution once per residence time. Optional `from` and `until` |
 | `curve` | `times`, `amounts` (cumulative mol) |
 
-The reactor section also takes `outflow: {rate}` and `withdrawals: [{time, fraction}]`.
+A feed brings one of three things:
+
+| Feed key | Content | Unit of the feed |
+|---|---|---|
+| `reagent` | A formula | mol |
+| `stream` | A pulp. `solution`: the keys of the `solution` section, the composition being taken per kg of water. `solids`, optional: `{load}`, the solids of the charge in the same proportions at this pulp density (g/L, with `solid_load` and `volume`), or `{amounts: {solid: mol}}` per kg of water | kg of water |
+| `solids` | A dose of solid: `{mass}`, the solids of the charge in the same proportions (g, with `solid_load` and `volume`), or `{amounts: {solid: mol}}` | dose |
+
+A pulp and a dose take a `dated` trigger, a pulp also a `continuous` one. One litre of
+pulp is taken as one kg of water, as for the charge.
+
+```yaml
+reactor:
+  feeds:
+    - name: pulp
+      stream:
+        solution: {recipe: {K2SO4: 0.02}}            # mol per kg of water
+        solids: {amounts: {Pyrite: 0.58}}             # mol per kg of water
+      cohorts: {count: 1}
+      trigger: {type: continuous, residence_time: 3.3, until: 7.0}
+    - name: dose
+      solids: {amounts: {Pyrite: 0.2}}                # mol
+      trigger: {type: dated, times: [10.0]}
+  outflow: {follows: pulp}
+```
+
+The particles that a feed brings are intact and join those of the same solid: one
+population per solid, at the size of the mean volume of its particles (see
+[Solids brought by a feed](@ref)). `cohorts: {count: 1}` says so, and is the only value
+accepted: age classes (`count` above one, `window`) are refused as not available yet. A
+solid absent at the start that a feed brings by name takes its reference amount from the
+feed: what the reactor would hold once filled with the pulp, or the dose.
+
+| `outflow` | Withdrawal of the suspension |
+|---|---|
+| `{rate}` | Constant fraction of the content per unit of time |
+| `{times, rates}` | Piecewise constant: `rates[i]` from `times[i]` on, for a change of operating mode |
+| `{follows: name}` | The rate that holds the water of the reactor under the continuous pulp `name`, over the same interval: the reactor is continuous while the pulp is fed, closed afterwards |
+
+The reactor section also takes `withdrawals: [{time, fraction}]`.
 The sulfate yield of a sulfide is written with `coproducts`: the package has no
 built-in knowledge of sulfur.
 

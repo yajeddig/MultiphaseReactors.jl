@@ -78,10 +78,12 @@ try
         include("reactor/test_solid_solution.jl")
         include("reactor/test_parameters.jl")
         include("reactor/test_biology.jl")
+        include("reactor/test_solid_feed.jl")
     end
     @testset "io" begin
         include("io/test_config.jl")
         include("io/test_reactor_config.jl")
+        include("io/test_solid_feed_config.jl")
         # Written from configuration files: needs the helper of io/test_config.jl.
         include("speciation/test_ferric_sulfate.jl")
         include("reactor/test_pathways.jl")

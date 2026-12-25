@@ -106,8 +106,23 @@ criterion written beforehand is still not met: the potential (36 and 46 mV for a
 30, the deviation coming from the first two days, where the model has no lag phase), the
 totals of base and, by little, the final iron at 50 g/L. Calibrated alone, the test at
 100 g/L returns to the first regime and misses the test at 50 g/L (22 points of cobalt):
-one pulp density does not identify the regime. What each example shows and does not show
-is in its README.
+one pulp density does not identify the regime.
+`examples/07_makinen_minipilot` predicts the mini-pilot of the same article (10 L, fed
+continuously with pulp at a residence time of 79 h, then run in batch) with the
+parameters of example 5, without any change, against a criterion written before the
+computation. The prediction fails with the set calibrated on the two pulp densities: its
+biomass grows at 0.08 per day at most, the reactor is withdrawn at 0.30 per day, and the
+biomass of the model is washed out (no line of the criterion met, whatever the state
+assumed at day 0). The set calibrated at 100 g/L alone keeps its biomass and misses the
+potential by 113 mV. The set calibrated at 50 g/L alone, which fails on the batch test
+at 100 g/L, is the only one near the measurements (potential within 23 mV, cobalt of the
+plateau at 20 % for 31 measured). A reactor run continuously holds its potential only
+with a growth rate of the order of its dilution rate or above, and its residual ferrous
+iron reads a combination of the growth rate and of the half-saturation: two constraints
+that the batch tests do not give. The article gives two balances at the end of the test,
+from the leachate and from the residue, 36 points apart for cobalt: no prediction can be
+confirmed at the end of that test to better than this interval. What each example shows
+and does not show is in its README.
 
 ## B-dot model against a Pitzer model in sulfate solutions
 

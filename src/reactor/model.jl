@@ -11,6 +11,12 @@ A solid of the reactor.
 - `molar_volume`: m3/mol (`NaN` if unknown; required by geometric surface models).
 - `surface`: [`SurfaceModel`](@ref).
 - `initial`: amount at the start, in mol.
+- `mineral`: name of the mineral the solid is made of. Solids of the same mineral (the
+  jarosite of an ore and the jarosite that precipitates) are added up by
+  [`mineral_amount`](@ref). By default the name of the solid.
+- `reference`: amount (mol) of intact particles that a relative number of particles of one
+  stands for: `initial`, unless it is given. A solid absent at the start that a feed brings
+  needs one (see [`Feed`](@ref)).
 
 Build it with [`mineral_solid`](@ref) or [`formula_solid`](@ref).
 """
@@ -20,18 +26,33 @@ struct SolidPhase
     molar_volume::Float64
     surface::SurfaceModel
     initial::Float64
+    mineral::String
+    reference::Float64
 end
 
-function checked_solid(name, elements, molar_volume, surface, amount)
+SolidPhase(name, elements, molar_volume, surface, initial) =
+    SolidPhase(name, elements, molar_volume, surface, initial, name, initial)
+
+function checked_solid(name, elements, molar_volume, surface, amount;
+    mineral = name, reference = amount)
     amount >= 0 || throw(ArgumentError("solid \"$name\": the amount must not be negative"))
+    reference >= 0 || throw(ArgumentError("solid \"$name\": the reference amount must not be negative"))
+    amount == 0 || reference > 0 || throw(ArgumentError(
+        "solid \"$name\": a solid present at the start needs a positive reference amount"))
     if is_geometric(surface)
         molar_volume > 0 || throw(ArgumentError(
             "solid \"$name\": a geometric surface model needs a molar volume"))
-        amount > 0 || throw(ArgumentError(
-            "solid \"$name\": a geometric surface model needs a positive initial amount"))
+        reference > 0 || throw(ArgumentError(
+            "solid \"$name\": a geometric surface model needs a positive initial amount, or the " *
+            "`reference` amount of a solid that a feed brings"))
     end
-    return SolidPhase(String(name), elements, Float64(molar_volume), surface, Float64(amount))
+    return SolidPhase(String(name), elements, Float64(molar_volume), surface, Float64(amount),
+        String(mineral), Float64(reference))
 end
+
+# The same solid with another reference amount.
+with_reference(solid::SolidPhase, reference::Real) = checked_solid(solid.name, solid.elements,
+    solid.molar_volume, solid.surface, solid.initial; mineral = solid.mineral, reference)
 
 function element_vector(system::ChemicalSystem, composition, name)
     vector = zeros(length(system.elements))
@@ -45,39 +66,44 @@ function element_vector(system::ChemicalSystem, composition, name)
 end
 
 """
-    mineral_solid(system, mineral; amount = 0.0, surface = NoSurface())
+    mineral_solid(system, mineral; amount = 0.0, surface = NoSurface(), name = mineral,
+                  reference = amount)
 
 [`SolidPhase`](@ref) for a mineral. `name` gives the solid another name than the mineral,
 so that the same mineral can be present as two distinct solids (the jarosite of an ore
 and a jarosite that precipitates). `mineral` is the name of a mineral of the system, or
 a [`DatabaseSpecies`](@ref) for a solid that is not part of the equilibrium description
 (an inert product such as elemental sulfur). The molar volume comes from the database.
+`reference` is the amount (mol) of intact particles that a relative number of particles
+of one stands for: to be given for a solid absent at the start that a feed brings.
 """
 function mineral_solid(system::ChemicalSystem, mineral::AbstractString; amount::Real = 0.0,
-    surface::SurfaceModel = NoSurface(), name::AbstractString = mineral)
+    surface::SurfaceModel = NoSurface(), name::AbstractString = mineral, reference::Real = amount)
     i = findfirst(s -> s.name == mineral, system.minerals)
     i === nothing && throw(ArgumentError("\"$mineral\" is not a mineral of the system"))
     species = system.minerals[i]
     return checked_solid(name, element_vector(system, species.elements, mineral),
-        species.molar_volume * 1e-6, surface, amount)
+        species.molar_volume * 1e-6, surface, amount; mineral, reference)
 end
 
 mineral_solid(system::ChemicalSystem, mineral::DatabaseSpecies; amount::Real = 0.0,
-    surface::SurfaceModel = NoSurface()) = checked_solid(mineral.name,
+    surface::SurfaceModel = NoSurface(), reference::Real = amount) = checked_solid(mineral.name,
     element_vector(system, mineral.elements, mineral.name), mineral.molar_volume * 1e-6,
-    surface, amount)
+    surface, amount; reference)
 
 """
     formula_solid(system, name, formula; amount = 0.0, molar_volume = NaN,
-                  surface = NoSurface())
+                  surface = NoSurface(), reference = amount)
 
 [`SolidPhase`](@ref) defined by a chemical formula (see [`parse_formula`](@ref)), for a
-solid that is not in the database. `molar_volume` in m3/mol.
+solid that is not in the database. `molar_volume` in m3/mol. `reference`: see
+[`mineral_solid`](@ref).
 """
 formula_solid(system::ChemicalSystem, name::AbstractString, formula::AbstractString;
-    amount::Real = 0.0, molar_volume::Real = NaN, surface::SurfaceModel = NoSurface()) =
+    amount::Real = 0.0, molar_volume::Real = NaN, surface::SurfaceModel = NoSurface(),
+    reference::Real = amount) =
     checked_solid(name, element_vector(system, parse_formula(formula), name), molar_volume,
-        surface, amount)
+        surface, amount; reference)
 
 """
     StoichiometryTerm
@@ -580,13 +606,21 @@ function member_reactions(system::ChemicalSystem, solids::Vector{SolidPhase},
 end
 
 """
-    Feed(composition, rate)
-    Feed(composition, times, rates)
+    Feed(composition, rate; solids = [])
+    Feed(composition, times, rates; solids = [])
 
-Continuous addition of a reagent. `composition` is the amount of each component per mole
-of reagent (see [`formula_components`](@ref)). The rate, in mol of reagent per unit of
-time, is constant, or piecewise constant: `rates[i]` applies from `times[i]` to
-`times[i+1]`, and the rate is zero before `times[1]`.
+Continuous addition of a reagent, of a solution or of a pulp. `composition` is the amount
+of each component per unit of feed: per mole of a reagent (see
+[`formula_components`](@ref)), per kg of water of a solution. The rate, in units of feed
+per unit of time, is constant, or piecewise constant: `rates[i]` applies from `times[i]`
+to `times[i+1]`, and the rate is zero before `times[1]`.
+
+`solids` lists the solids that the feed brings, `index of the solid => mol per unit of
+feed` (see [`feed_solids`](@ref)). The particles brought are intact and join those of
+the solid in the reactor: the solid stays one population of particles, all of the size
+that their mean volume gives (see the reactor page of the documentation for what this
+approximation costs). A solid that a feed brings and that is absent at the start needs a
+`reference` amount (see [`mineral_solid`](@ref)).
 
 [`cumulative_feed`](@ref) builds a feed from a measured cumulative amount.
 """
@@ -594,15 +628,27 @@ struct Feed
     composition::Vector{Float64}
     times::Vector{Float64}
     rates::Vector{Float64}
+    solids::Vector{Pair{Int,Float64}}
     function Feed(composition::AbstractVector{<:Real}, times::AbstractVector{<:Real},
-        rates::AbstractVector{<:Real})
+        rates::AbstractVector{<:Real}; solids = Pair{Int,Float64}[])
         length(times) == length(rates) && issorted(times) || throw(ArgumentError(
             "a feed needs one rate per time, with increasing times"))
-        return new(Float64.(composition), Float64.(times), Float64.(rates))
+        return new(Float64.(composition), Float64.(times), Float64.(rates),
+            Pair{Int,Float64}[Int(s) => Float64(n) for (s, n) in solids])
     end
 end
 
-Feed(composition::AbstractVector{<:Real}, rate::Real) = Feed(composition, [-Inf], [rate])
+Feed(composition::AbstractVector{<:Real}, rate::Real; solids = Pair{Int,Float64}[]) =
+    Feed(composition, [-Inf], [rate]; solids)
+
+"""
+    feed_solids(solids, amounts) -> Vector{Pair{Int,Float64}}
+
+Solids brought by a [`Feed`](@ref) or an [`Addition`](@ref), from `name of the solid =>
+mol` pairs: the names are replaced by the indices of the solids in `solids`.
+"""
+feed_solids(solids::Vector{SolidPhase}, amounts) =
+    Pair{Int,Float64}[solid_index(solids, string(name)) => Float64(amount) for (name, amount) in amounts]
 
 """
     cumulative_feed(composition, times, amounts)
@@ -644,19 +690,28 @@ end
 abstract type ReactorEvent end
 
 """
-    Addition(time, composition, amount; name = "addition")
+    Addition(time, composition, amount; name = "addition", solids = [])
 
-Addition of `amount` mol of a reagent at a given time. `composition` is the amount of
-each component per mole of reagent.
+Addition of `amount` units of a reagent, of a solution or of a pulp at a given time.
+`composition` is the amount of each component per unit (per mole of a reagent), and
+`solids` lists the solids brought, `index of the solid => mol per unit` (see
+[`feed_solids`](@ref)): a dose of solid has a `composition` of zeros. The particles
+brought are intact and join those of the solid in the reactor, as for a [`Feed`](@ref).
 """
 struct Addition <: ReactorEvent
     name::String
     time::Float64
     components::Vector{Float64}
+    solids::Vector{Pair{Int,Float64}}
 end
 
+Addition(name::AbstractString, time::Real, components::AbstractVector{<:Real}) =
+    Addition(String(name), Float64(time), Float64.(components), Pair{Int,Float64}[])
+
 Addition(time::Real, composition::AbstractVector{<:Real}, amount::Real;
-    name::AbstractString = "addition") = Addition(String(name), time, amount .* composition)
+    name::AbstractString = "addition", solids = Pair{Int,Float64}[]) =
+    Addition(String(name), Float64(time), amount .* composition,
+        Pair{Int,Float64}[Int(s) => Float64(amount * n) for (s, n) in solids])
 
 """
     Withdrawal(time, fraction; name = "withdrawal")
@@ -724,8 +779,8 @@ also sets the temperature.
 
 - `b`: mol of each component in solution.
 - solids: the amount of each solid in mol, and its relative number of particles (which
-  only changes with a withdrawal). For a geometric surface model, the thickness consumed
-  is deduced from the amount, then gives the reactive surface.
+  only changes with a withdrawal or a feed of solid). For a geometric surface model, the
+  thickness consumed is deduced from the amount, then gives the reactive surface.
 - extents: cumulative extent of each reaction, mol.
 - inputs: net amount of each element brought into the reactor since the start, used by
   the conservation check.
@@ -806,6 +861,7 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
             throw(ArgumentError("reaction \"$(r.name)\": a solid with a geometric surface " *
                                 "can only be consumed by the reaction carried by its surface"))
     end
+    check_fed_solids(solids, reactions, solid_solutions, feeds, events)
 
     # Components absent at the start: a trace if something can produce them.
     totals = copy(initial.totals)
@@ -843,7 +899,8 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
     u0[1:nc] .= start.totals
     for (s, solid) in enumerate(solids)
         u0[solid_amount[s]] = solid.initial
-        u0[solid_count[s]] = 1.0
+        # One for a solid present at the start, zero for a solid that a feed will bring.
+        u0[solid_count[s]] = solid.reference > 0 ? solid.initial / solid.reference : 1.0
     end
     # A solid that nucleates and grows counts its crystals in place of a relative number
     # of particles.
@@ -879,6 +936,43 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
         aqueous_position)
 end
 
+# Solids brought by the feeds and by the additions of solid.
+function fed_solids(nsolid::Integer, feeds, events)
+    fed = falses(nsolid)
+    for feed in feeds, (s, _) in feed.solids
+        fed[s] = true
+    end
+    for event in events
+        event isa Addition || continue
+        for (s, _) in event.solids
+            fed[s] = true
+        end
+    end
+    return fed
+end
+
+function check_fed_solids(solids::Vector{SolidPhase}, reactions, solid_solutions, feeds, events)
+    brought = vcat([f.solids for f in feeds]..., [e.solids for e in events if e isa Addition]...)
+    for (s, amount) in brought
+        1 <= s <= length(solids) || throw(ArgumentError("a feed brings a solid of index $s, which does not exist"))
+        amount >= 0 || throw(ArgumentError(
+            "solid \"$(solids[s].name)\": a feed brings a solid, it does not take it"))
+    end
+    for (s, solid) in enumerate(solids)
+        any(p -> first(p) == s, brought) || continue
+        context = "solid \"$(solid.name)\", brought by a feed"
+        solid.reference > 0 || throw(ArgumentError(
+            "$context and absent at the start: give it a `reference` amount"))
+        solid.surface isa ConstantSurface && throw(ArgumentError(
+            "$context: a constant surface is that of the solid present at the start"))
+        any(phase -> s in phase.members, solid_solutions) && throw(ArgumentError(
+            "$context: the end member of a solid solution cannot be fed"))
+        any(r -> r.reversible && any(p -> first(p) == s, r.solids), reactions) && throw(ArgumentError(
+            "$context: a solid that precipitates cannot be fed"))
+    end
+    return nothing
+end
+
 function Base.show(io::IO, model::ReactorModel)
     print(io, "ReactorModel(", length(model.initial), " unknowns: ", model.layout.nc,
         " components, ", length(model.solids), " solids, ", length(model.reactions),
@@ -892,15 +986,18 @@ Thickness consumed (m) at the surface of the particles of a geometric solid, ded
 from its `amount` (mol) and its relative number of particles.
 """
 function consumed_thickness(solid::SolidPhase, amount, count)
-    volume = max(amount, zero(amount)) / (count * solid.initial)
+    volume = max(amount, zero(amount)) / (count * solid.reference)
     return thickness(solid.surface, volume)
 end
 
 # Reactive surface (m2) of a solid. Negative amounts within the accuracy of the
-# integration count as zero.
+# integration count as zero. A solid that no feed has brought yet holds no particle.
 solid_area(solid::SolidPhase, amount, count) = _area(solid.surface, solid, amount, count)
-_area(surface::SurfaceModel, solid, amount, count) = count * solid.initial * solid.molar_volume *
-                                                     relative_area(surface, consumed_thickness(solid, amount, count))
+function _area(surface::SurfaceModel, solid, amount, count)
+    ForwardDiff.value(count) > 0 || return zero(amount) * zero(count)
+    return count * solid.reference * solid.molar_volume *
+           relative_area(surface, consumed_thickness(solid, amount, count))
+end
 _area(surface::ConstantSurface, solid, amount, count) = surface.specific_area * solid.initial + zero(amount)
 _area(::NoSurface, solid, amount, count) = zero(amount)
 
@@ -1245,6 +1342,15 @@ function reactor_equations!(du, u, simulator::Simulator, t)
         brought = model.component_elements * feed.composition
         for (e, i) in enumerate(L.inputs)
             du[i] += flow * brought[e]
+        end
+        # Intact particles: the amount and the number of particles rise together.
+        for (s, amount) in feed.solids
+            solid = model.solids[s]
+            du[L.solid_amount[s]] += flow * amount
+            du[L.solid_count[s]] += flow * amount / solid.reference
+            for (e, i) in enumerate(L.inputs)
+                du[i] += flow * amount * solid.elements[e]
+            end
         end
     end
 

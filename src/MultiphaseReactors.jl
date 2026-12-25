@@ -56,13 +56,13 @@ export biomass_solid, biological_oxidation, gas_solubility
 export SolidPhase, mineral_solid, formula_solid, mineral_constants
 export MixingModel, IdealMixing, ln_activity_coefficient, smoothed_composition
 export KineticReaction, StoichiometryTerm, dissolution, precipitation, aqueous_reaction, SolidSolution
-export Feed, cumulative_feed, Outflow, ReactorEvent, Addition, Withdrawal, Controller
+export Feed, cumulative_feed, feed_solids, Outflow, ReactorEvent, Addition, Withdrawal, Controller
 export ReactorModel, reactor_rhs!, make_consistent!
 export Simulation, EventRecord, simulate, aqueous_state, solid_amount, solid_amounts, extent, IntegrationFailure
-export phase_amount, phase_composition, total_saturation
+export phase_amount, phase_composition, total_saturation, mineral_amount, unreacted_amount
 export SolidConfig, ModelConfig, load_config, initial_state, logk_discrepancies
 export ObservationOperator, observe, TotalConcentration, NernstPotential, NominalPotential
-export YuePotential, ReagentAdded, SolidConversion, SolidAmount
+export YuePotential, ReagentAdded, SolidConversion, SolidAmount, MineralAmount, ResidueYield
 export CrystallisedFraction, InductionTime, equilibrium_amount
 export ObservationSeries, load_series, observations_path, deviation, Observation, load_observations
 export CalibrationParameter, CalibrationProblem, CalibrationResult, calibrate, multistart, residuals

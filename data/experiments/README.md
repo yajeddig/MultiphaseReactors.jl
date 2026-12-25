@@ -6,7 +6,7 @@ sulfide residues in stirred reactors, one on the precipitation of gypsum from so
 | Source | System | Points extracted | Licence of the article |
 |---|---|---|---|
 | `hubau2020/` | Secondary ore of Sotkamo, 3 consortia (42, 48, 55 °C), 2 L batch reactors, and 3 abiotic tests at 55 °C | 616 points from figures, 2 tables | CC BY-NC-ND 4.0 |
-| `makinen2020/` | Tailings rich in cobalt-bearing pyrite (Co 1.17 %), flasks, 1 L batch reactors, 10 L mini-pilot run continuously then in batch | 246 points from figures, 3 tables | CC BY 4.0 |
+| `makinen2020/` | Tailings rich in cobalt-bearing pyrite (Co 1.17 %), flasks, 1 L batch reactors, 10 L mini-pilot run continuously then in batch | 246 points from figures, 3 tables, values quoted in the text | CC BY 4.0 |
 | `ossorio2017/` | Gypsum precipitated from equimolar mixtures of CaCl2 and Na2SO4, 50 to 150 mmol/L, 4 to 40 °C, stirred, followed by diffraction | 249 points from one figure (8 curves of crystallisation); 23 induction times and fitted constants from 4 supplementary tables | CC BY 4.0 |
 
 ## Licence and status of these values

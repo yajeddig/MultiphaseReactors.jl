@@ -188,6 +188,74 @@ observe(operator::SolidAmount, simulation::Simulation, t::Real) =
     operator.offset + operator.scale * solid_amount(simulation, operator.solid, t)
 
 """
+    MineralAmount(mineral; scale = 1.0, offset = 0.0)
+
+Amount of a mineral, in mol times `scale`, plus `offset`: the sum of the solids made of
+it ([`mineral_amount`](@ref)).
+"""
+struct MineralAmount <: ObservationOperator
+    mineral::String
+    scale::Float64
+    offset::Float64
+end
+
+MineralAmount(mineral::AbstractString; scale::Real = 1.0, offset::Real = 0.0) =
+    MineralAmount(String(mineral), Float64(scale), Float64(offset))
+
+observe(operator::MineralAmount, simulation::Simulation, t::Real) =
+    operator.offset + operator.scale * mineral_amount(simulation, operator.mineral, t)
+
+"""
+    ResidueYield(system, element; scale = 1.0, solids = [])
+
+Leaching yield of an element read on the solids, as an analysis of the residue gives it:
+`1 - held / unreacted`, times `scale` (`100` for a percentage).
+
+- `held`: amount of the element in the solids of the reactor at the time considered,
+  whatever holds it: what is left of the minerals, and the solids formed since (the iron
+  of a jarosite).
+- `unreacted`: amount of the element that the solids charged and fed would hold at that
+  time had none of them reacted: their intact particles, which the feeds bring and the
+  withdrawals take ([`unreacted_amount`](@ref)).
+
+It is the mass balance of the element on the solid: the yield that the masses and the
+contents of the feed and of the residue give. A yield computed from the contents alone
+(`1 - content of the residue / content of the feed`) differs from it by the change of
+mass of the solid. A solid that only forms in the reactor, and one that nucleates and
+grows, hold the element without having been charged or fed: they count in `held` only.
+`solids` restricts both sums to some solids of the model (all of them when empty).
+"""
+struct ResidueYield <: ObservationOperator
+    element::Int
+    solids::Vector{String}
+    scale::Float64
+end
+
+function ResidueYield(system::ChemicalSystem, element::AbstractString; scale::Real = 1.0, solids = String[])
+    index = findfirst(==(String(element)), system.elements)
+    index === nothing && throw(ArgumentError("\"$element\" is not an element of the chemical system"))
+    return ResidueYield(index, String[string(name) for name in solids], Float64(scale))
+end
+
+function observe(operator::ResidueYield, simulation::Simulation, t::Real)
+    model = simulation.model
+    L = model.layout
+    u = simulation.solution(t)
+    chosen = isempty(operator.solids) ? eachindex(model.solids) :
+             [solid_index(model.solids, name) for name in operator.solids]
+    held = intact = 0.0
+    for s in chosen
+        content = model.solids[s].elements[operator.element]
+        content == 0 && continue
+        held += content * max(u[L.solid_amount[s]], 0.0)
+        counts_crystals(model, s) || (intact += content * unreacted(simulation, u, s, t))
+    end
+    intact > 0 || throw(ArgumentError(
+        "residue yield: no solid charged or fed holds \"$(model.system.elements[operator.element])\""))
+    return operator.scale * (1 - held / intact)
+end
+
+"""
     BiomassAmount(solid; scale = 1.0)
 
 Amount of biomass times `scale` (`1 / volume` for a concentration): the solid `solid` when
@@ -603,6 +671,12 @@ function parse_operator(config::ModelConfig, entry::AbstractDict, context)
             offset = Float64(option(entry, "offset", 0.0)))
     elseif kind == "solid_conversion"
         return SolidConversion(string(required(entry, "solid", context)); scale)
+    elseif kind == "mineral_amount"
+        return MineralAmount(string(required(entry, "mineral", context)); scale,
+            offset = Float64(option(entry, "offset", 0.0)))
+    elseif kind == "residue_yield"
+        return ResidueYield(system, string(required(entry, "element", context)); scale,
+            solids = string_list(option(entry, "solids", String[]), "solids"))
     elseif kind == "biomass"
         return BiomassAmount(string(option(entry, "solid", "Biomass")); scale)
     elseif kind == "crystallised_fraction"
@@ -672,7 +746,9 @@ observations:
 
 Operators: `nernst`, `yue`, `total_concentration` (`components`, `per: water` or
 `reactor`, `offset`), `reagent_added` (`controller`, `offset`), `solid_conversion` (`solid`),
-`solid_amount` (`solid`, `offset`), `biomass` (`solid`, by default `Biomass`; the imposed
+`solid_amount` (`solid`, `offset`), `mineral_amount` (`mineral`, `offset`: the sum of the
+solids made of a mineral), `residue_yield` (`element`, optional list of `solids`: the yield
+read on the solids, [`ResidueYield`](@ref)), `biomass` (`solid`, by default `Biomass`; the imposed
 profile when there is no such solid), `crystallised_fraction` (`solid`, `normalisation`:
 `equilibrium`, `final` or a time), `induction_time` (`solid`, `threshold`,
 `normalisation`), each with a `scale`. With `log10: true` the

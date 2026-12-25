@@ -1,0 +1,16 @@
+serie,t_jour,valeur,unite,statut
+Eh_continu,0.0,810.0,mV_SHE,texte
+Eh_continu,7.0,810.0,mV_SHE,texte
+Eh_batch_final,14.0,875.0,mV_SHE,texte
+acide_continu,7.0,8.0,g_H2SO4_95pct_per_kg,texte
+base_batch,14.0,214.0,g_NaOH_50pct_per_kg,texte
+Co_rendement_lixiviat_final,14.0,87.0,pct,texte
+Zn_rendement_lixiviat_final,14.0,100.0,pct,texte
+Ni_rendement_lixiviat_final,14.0,67.0,pct,texte
+Cu_rendement_lixiviat_final,14.0,43.0,pct,texte
+Fe_rendement_lixiviat_final,14.0,100.0,pct,texte
+Co_rendement_residu_final,14.0,51.0,pct,texte
+Zn_rendement_residu_final,14.0,100.0,pct,texte
+Ni_rendement_residu_final,14.0,31.0,pct,texte
+Cu_rendement_residu_final,14.0,69.0,pct,texte
+Fe_rendement_residu_final,14.0,59.0,pct,texte

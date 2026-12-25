@@ -1,0 +1,9 @@
+# Example 7, sensitivity to the durations: the continuous phase ends after 160 h (section
+# 3.3 of the article) instead of the 7 days of the axis of Fig. 4. The batch phase then
+# lasts 171 h, up to day 13.79. See README.md.
+extends: config.yaml
+
+reactor:
+  feeds:
+    - name: slurry
+      trigger: {until: 6.6666667}

@@ -5,6 +5,12 @@
 # solids and the sections `reactor` and `solver`.
 
 const REACTOR_KEYS = ("volume", "solid_load", "feeds", "outflow", "withdrawals")
+const FEED_KEYS = ("name", "reagent", "stream", "solids", "trigger", "cohorts")
+const STREAM_KEYS = ("solution", "solids")
+const COHORT_KEYS = ("count", "window")
+const OUTFLOW_KEYS = ("rate", "times", "rates", "follows")
+const DATED_TRIGGER_KEYS = ("type", "times", "amount")
+const CONTINUOUS_TRIGGER_KEYS = ("type", "rate", "residence_time", "from", "until")
 const SOLVER_KEYS = ("formulation", "method", "rtol", "atol")
 const SOLID_OPTION_KEYS = ("initial", "surface", "dissolution", "precipitation", "molar_volume")
 
@@ -480,12 +486,121 @@ function parse_biology!(solids, config::ModelConfig, entry::AbstractDict)
     return reactions
 end
 
-function parse_feed!(feeds, events, reactions, system::ChemicalSystem, entry::AbstractDict)
+# What the reading of the feeds needs beyond the chemical system: the reactor section, the
+# solids of the model, the names of those of the charge (declared in the `solids` section
+# and present at the start), the water (kg) of the initial solution, and the continuous
+# pulps read so far, by name (`outflow: {follows}`).
+struct FeedReading
+    config::ModelConfig
+    reactor::AbstractDict
+    solids::Vector{SolidPhase}
+    charge::Vector{String}
+    water::Float64
+    streams::Dict{String,Feed}
+end
+
+mapping(entry, context) = entry isa AbstractDict ? entry :
+                          throw(ArgumentError("$context: a mapping is expected, got $(repr(entry))"))
+
+# Solids of a pulp (`per_water`: per kg of its water) or of a dose, as `name => mol`. They
+# are named with their amounts (`amounts`), or they are those of the charge, in the same
+# proportions: at the pulp density `load` (g/L) for a pulp, for a `mass` (g) for a dose.
+function parse_fed_solids(reading::FeedReading, entry, context; per_water::Bool)
+    key = per_water ? "load" : "mass"
+    entry = mapping(entry, context * ", solids")
+    known_keys(entry, (key, "amounts"), context * ", solids")
+    haskey(entry, key) == haskey(entry, "amounts") && throw(ArgumentError(
+        "$context, solids: give either `$key` (the solids of the charge, in the same proportions) " *
+        "or `amounts` (solid to mol)"))
+    haskey(entry, "amounts") &&
+        return Pair{String,Float64}[string(name) => Float64(amount) for (name, amount) in mapping(entry["amounts"], context)]
+    reactor = reading.reactor
+    isempty(reading.charge) && throw(ArgumentError(
+        "$context, solids: `$key` takes the solids of the charge, and no solid is present at the start"))
+    haskey(reactor, "solid_load") && haskey(reactor, "volume") || throw(ArgumentError(
+        "$context, solids: `$key` needs the mass of the charge, `solid_load` (g/L) and `volume` (L) " *
+        "of the reactor section"))
+    # Per gram of the charge. A pulp density is per litre of pulp, taken as one kg of water.
+    factor = Float64(entry[key]) / (Float64(reactor["solid_load"]) * Float64(reactor["volume"]))
+    return Pair{String,Float64}[name => factor * reading.solids[solid_index(reading.solids, name)].initial
+                                for name in reading.charge]
+end
+
+# Composition of a pulp per kg of its water: the totals of its solution, brought to its pH
+# if one is asked for, and its solids.
+function parse_stream(reading::FeedReading, entry, context)
+    config = reading.config
+    entry = mapping(entry, context * ", stream")
+    known_keys(entry, STREAM_KEYS, context * ", stream")
+    recipe = parse_solution(mapping(required(entry, "solution", context * ", stream"), context), config.system)
+    state = speciate(SpeciationProblem(config.system, config.model, recipe;
+        temperature = config.temperature, logk_source = config.logk_source))
+    brought = haskey(entry, "solids") ? parse_fed_solids(reading, entry["solids"], context; per_water = true) :
+              Pair{String,Float64}[]
+    return state.totals ./ state.water_mass, brought
+end
+
+# The solids that a feed brings join one population per solid. Age classes, one per window
+# of feeding, are not available yet: the key is read so that a file written for them is
+# refused rather than run as one population.
+function check_cohorts(entry::AbstractDict, context)
+    cohorts = option(entry, "cohorts", nothing)
+    cohorts === nothing && return nothing
+    cohorts = mapping(cohorts, context * ", cohorts")
+    known_keys(cohorts, COHORT_KEYS, context * ", cohorts")
+    (haskey(cohorts, "window") || Float64(option(cohorts, "count", 1)) != 1) && throw(ArgumentError(
+        "$context: age classes are not available yet. The solids that a feed brings join one " *
+        "population per solid, `cohorts: {count: 1}`"))
+    return nothing
+end
+
+# Reference amounts of the solids that the feeds bring by name: what the reactor would
+# hold of them once filled with the pulp, or the largest dose. Read before the solids are
+# built, for those that are absent at the start.
+function fed_references(reactor::AbstractDict, water::Float64)
+    references = Dict{String,Float64}()
+    for entry in option(reactor, "feeds", Any[])
+        entry isa AbstractDict || continue
+        trigger = option(entry, "trigger", nothing)
+        trigger isa AbstractDict || continue
+        dated = string(option(trigger, "type", "")) == "dated"
+        stream = option(entry, "stream", nothing)
+        brought = stream isa AbstractDict ? option(stream, "solids", nothing) : option(entry, "solids", nothing)
+        brought isa AbstractDict && option(brought, "amounts", nothing) isa AbstractDict || continue
+        scale = dated ? Float64(option(trigger, "amount", 1.0)) : water
+        for (name, amount) in brought["amounts"]
+            references[string(name)] = max(get(references, string(name), 0.0), scale * Float64(amount))
+        end
+    end
+    return references
+end
+
+function parse_feed!(feeds, events, reactions, reading::FeedReading, entry::AbstractDict)
+    system = reading.config.system
     name = string(option(entry, "name", "feed"))
     context = "feed \"$name\""
-    composition = formula_components(system, string(required(entry, "reagent", context)))
+    known_keys(entry, FEED_KEYS, context)
+    count(key -> haskey(entry, key), ("reagent", "stream", "solids")) == 1 || throw(ArgumentError(
+        "$context: give one of `reagent` (a formula), `stream` (a solution, with or without solids) " *
+        "and `solids` (a dose of solid)"))
     trigger = required(entry, "trigger", context)
     kind = string(required(trigger, "type", context))
+    reagent = haskey(entry, "reagent")
+    reagent && haskey(entry, "cohorts") && throw(ArgumentError(
+        "$context: `cohorts` goes with a feed that brings solids"))
+    check_cohorts(entry, context)
+    composition, named = if reagent
+        formula_components(system, string(entry["reagent"])), Pair{String,Float64}[]
+    elseif haskey(entry, "stream")
+        parse_stream(reading, entry["stream"], context)
+    else
+        zeros(length(system.components)), parse_fed_solids(reading, entry["solids"], context; per_water = false)
+    end
+    brought = feed_solids(reading.solids, named)
+    reagent || kind in ("dated", "continuous") || throw(ArgumentError(
+        "$context: a pulp or a dose of solid takes a trigger of type `dated` or `continuous`"))
+    haskey(entry, "solids") && kind != "dated" && throw(ArgumentError(
+        "$context: a dose of solid takes a trigger of type `dated`; a solid fed continuously is that of a pulp (`stream`)"))
     if kind == "controller"
         string(option(trigger, "variable", "pH")) == "pH" || throw(ArgumentError(
             "$context: only the pH can be controlled"))
@@ -513,18 +628,65 @@ function parse_feed!(feeds, events, reactions, system::ChemicalSystem, entry::Ab
         push!(reactions, proportional_control(system, composition; name, pH = setpoint,
             time_constant = Float64(required(trigger, "time_constant", context))))
     elseif kind == "dated"
-        amount = Float64(required(trigger, "amount", context))
+        known_keys(trigger, DATED_TRIGGER_KEYS, context * ", trigger")
+        # Mol of a reagent, kg of water of a pulp, number of doses of solid (one by default).
+        amount = haskey(entry, "solids") ? Float64(option(trigger, "amount", 1.0)) :
+                 Float64(required(trigger, "amount", context))
         for time in required(trigger, "times", context)
-            push!(events, Addition(Float64(time), composition, amount; name))
+            push!(events, Addition(Float64(time), composition, amount; name, solids = brought))
         end
     elseif kind == "continuous"
-        push!(feeds, Feed(composition, Float64(required(trigger, "rate", context))))
+        known_keys(trigger, CONTINUOUS_TRIGGER_KEYS, context * ", trigger")
+        haskey(trigger, "rate") == haskey(trigger, "residence_time") && throw(ArgumentError(
+            "$context: a continuous feed takes either a `rate` or, for a pulp, a `residence_time`"))
+        # Mol of a reagent or kg of water of a pulp per unit of time. With a residence time,
+        # the pulp brings the water of the initial solution once per residence time.
+        rate = if haskey(trigger, "rate")
+            Float64(trigger["rate"])
+        else
+            reagent && throw(ArgumentError("$context: `residence_time` goes with a pulp (`stream`)"))
+            time = Float64(trigger["residence_time"])
+            time > 0 || throw(ArgumentError("$context: the residence time must be positive"))
+            reading.water / time
+        end
+        from, until = Float64(option(trigger, "from", -Inf)), Float64(option(trigger, "until", Inf))
+        from < until || throw(ArgumentError("$context: `from` must be before `until`"))
+        times, rates = isfinite(until) ? ([from, until], [rate, 0.0]) : ([from], [rate])
+        feed = Feed(composition, times, rates; solids = brought)
+        push!(feeds, feed)
+        haskey(entry, "stream") && (reading.streams[name] = feed)
     elseif kind == "curve"
         push!(feeds, cumulative_feed(composition, Float64.(required(trigger, "times", context)),
             Float64.(required(trigger, "amounts", context))))
     else
         throw(ArgumentError("$context: unknown trigger type \"$kind\""))
     end
+end
+
+# Withdrawal of the suspension: a constant `rate`, piecewise constant `rates` from given
+# `times`, or the rate that holds the water of the reactor under a continuous pulp
+# (`follows`: the fraction of the water of the initial solution that it brings per unit of
+# time, over the same interval).
+function parse_outflow(reading::FeedReading, entry)
+    entry = mapping(entry, "outflow")
+    known_keys(entry, OUTFLOW_KEYS, "outflow")
+    forms = (haskey(entry, "rate"), haskey(entry, "times") || haskey(entry, "rates"), haskey(entry, "follows"))
+    count(forms) == 1 || throw(ArgumentError(
+        "outflow: give one of `rate`, `times` with `rates`, and `follows` (the name of a continuous pulp)"))
+    if haskey(entry, "follows")
+        name = string(entry["follows"])
+        haskey(reading.streams, name) || throw(ArgumentError(
+            "outflow: `follows` names a continuous feed of a pulp (`stream`), and \"$name\" is not one"))
+        feed = reading.streams[name]
+        return Outflow(feed.times, feed.rates ./ reading.water)
+    elseif haskey(entry, "rate")
+        return Outflow(Float64(entry["rate"]))
+    end
+    times = Float64.(required(entry, "times", "outflow"))
+    rates = Float64.(required(entry, "rates", "outflow"))
+    length(times) == length(rates) && issorted(times) || throw(ArgumentError(
+        "outflow: one rate per time, with increasing times"))
+    return Outflow(times, rates)
 end
 
 # One dissolution reaction of a solid: its law, its stoichiometry and its coproducts.
@@ -568,9 +730,31 @@ Options of a solid:
 | `precipitation` | `{law: fast_equilibrium, k}` or `{law: nucleation, k, order, omega_crit, t_induction, induction_width, ions}`, or `{law: nucleation_growth, A_n, B_n, k_g, order, Ea_n, Ea_g, T_ref, nucleus_size, ions}` ([`NucleationGrowthRate`](@ref); a solid present at the start then gives `crystal_size` or `count` in `initial`), with an optional `dissolution` law used below saturation |
 
 A coproduct is another solid of the list, or a mineral of the database, which is then
-added as an inert solid. The `reactor` section takes `feeds` (a `reagent` and a `trigger`
-of type `controller`, `dated`, `continuous` or `curve`), `outflow: {rate}` and
+added as an inert solid. The `reactor` section takes `feeds`, `outflow` and
 `withdrawals: [{time, fraction}]`.
+
+A feed has a `name`, a `trigger` and what it brings, one of:
+
+| Key | Content | Unit of the feed |
+|---|---|---|
+| `reagent` | A formula | mol |
+| `stream` | A pulp: `solution` (the keys of the `solution` section; the composition is taken per kg of water) and, optionally, `solids`: `{load}`, the solids of the charge in the same proportions at this pulp density (g/L, with `solid_load`), or `{amounts: {solid: mol}}` per kg of water | kg of water |
+| `solids` | A dose of solid: `{mass}`, the solids of the charge in the same proportions (g, with `solid_load` and `volume`), or `{amounts: {solid: mol}}` | dose |
+
+| Trigger | Keys |
+|---|---|
+| `controller` | `variable: pH`, `range` (a reagent) |
+| `proportional` | `variable: pH`, `setpoint` or `range`, `time_constant` (a reagent) |
+| `dated` | `times`, `amount` in units of the feed (one by default for a dose of solid) |
+| `continuous` | `rate` in units of the feed per unit of time or, for a pulp, `residence_time`: the pulp brings the water of the initial solution once per residence time. Optional `from` and `until` |
+| `curve` | `times`, `amounts`: a measured cumulative amount (a reagent) |
+
+The particles that a feed brings are intact and join those of the same solid: one
+population per solid (`cohorts: {count: 1}`, the default and the only value available).
+One litre of pulp is taken as one kg of water. `outflow` is `{rate}` (fraction of the
+content per unit of time), `{times, rates}` (piecewise constant, for a change of
+operating mode) or `{follows: name}`: the rate that holds the water of the reactor under
+the continuous pulp `name`, over the same interval.
 
 The `biology` section describes a biomass that oxidises a dissolved substrate
 ([`MonodPirt`](@ref), [`biological_oxidation`](@ref)):
@@ -614,6 +798,8 @@ function ReactorModel(config::ModelConfig)
 
     solids = SolidPhase[]
     phases = SolidSolution[]
+    charge = String[]
+    references = fed_references(reactor, initial.water_mass)
     for solid in config.solids
         context = "solid \"$(solid.name)\""
         # Solid solutions are built after the solids: their members may be declared later.
@@ -621,12 +807,15 @@ function ReactorModel(config::ModelConfig)
         known_keys(solid.options, SOLID_OPTION_KEYS, context)
         surface = parse_surface(option(solid.options, "surface", nothing), context)
         amount = parse_amount(option(solid.options, "initial", nothing), solid.molar_mass, reactor, context)
+        amount > 0 && push!(charge, solid.name)
+        # A solid absent at the start that a feed brings: its reference amount is that of the feed.
+        reference = amount > 0 ? amount : get(references, solid.name, 0.0)
         if solid.kind == :database
             push!(solids, mineral_solid(system, only(solid.end_members); amount, surface,
-                name = solid.name))
+                name = solid.name, reference))
         else
             push!(solids, checked_solid(solid.name, element_vector(system, solid.formula, solid.name),
-                Float64(option(solid.options, "molar_volume", NaN)), surface, amount))
+                Float64(option(solid.options, "molar_volume", NaN)), surface, amount; reference))
         end
     end
 
@@ -677,15 +866,15 @@ function ReactorModel(config::ModelConfig)
 
     feeds = Feed[]
     events = ReactorEvent[]
+    reading = FeedReading(config, reactor, solids, charge, initial.water_mass, Dict{String,Feed}())
     for entry in option(reactor, "feeds", Any[])
-        parse_feed!(feeds, events, reactions, system, entry)
+        parse_feed!(feeds, events, reactions, reading, entry)
     end
     for entry in option(reactor, "withdrawals", Any[])
         push!(events, Withdrawal(Float64(required(entry, "time", "withdrawal")),
             Float64(required(entry, "fraction", "withdrawal"))))
     end
-    outflow = haskey(reactor, "outflow") ?
-              Outflow(Float64(required(reactor["outflow"], "rate", "outflow"))) : nothing
+    outflow = haskey(reactor, "outflow") ? parse_outflow(reading, reactor["outflow"]) : nothing
     return ReactorModel(system, config.model, initial; solids, reactions,
         solid_solutions = phases, feeds, outflow, events)
 end

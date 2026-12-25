@@ -1,0 +1,81 @@
+# Example 7: mini-pilot of Mäkinen et al. (2020, Fig. 4), 10 L at 30 degC and 100 g/L of
+# solid, run continuously at a residence time of 79 h, then in batch. The model is that
+# of the test at 100 g/L of example 5, which this file extends: same minerals, same laws,
+# same biology. It adds what the mini-pilot has of its own: the iron of its start-up, the
+# pH of its regulation, the pulp fed continuously and the withdrawal that goes with it.
+# Nothing is calibrated here. See README.md.
+#
+# Times in days, on the axis of Fig. 4: the continuous phase ends at day 7, the test at
+# day 14. One litre of reactor is simulated, taken as one kg of water.
+extends: ../05_makinen_pulp_density/config_100.yaml
+
+# Start-up: 9 L of medium, 1 L of inoculum and 453 g of FeSO4.7H2O (0.162944 mol/L),
+# oxidised up to +875 mV: 99.97 % ferric with the activity model of this file. The
+# tailings are then added, here at once (ASSUMED: doses of 250 g at dates not published).
+# pH of the regulation from the start (ASSUMED: the first pH is not published).
+solution:
+  recipe:
+    Fe2(SO4)3: 0.0814444
+    FeSO4: 0.0000550
+  pH: {target: 1.6, adjust_with: H2SO4}
+
+reactor:
+  feeds:
+    # pH adjusted by hand "around 1.6" (section 2.4) or at 1.5 (section 3.3): the acid
+    # acts above 1.6 and the base below 1.5.
+    - name: acid
+      trigger: {range: [1.5, 1.6]}
+    - name: base
+      trigger: {range: [1.5, 1.6]}
+    # Pulp fed from the end of the start-up batch to day 7: the medium of table 3 without
+    # iron, its pH not adjusted (ASSUMED: not published), with 100 g/L of tailings in the
+    # proportions of the charge. No cell comes with it (ASSUMED). The reactor is first
+    # run over ten residence times, so that day 0 is the steady state of the model.
+    - name: slurry
+      stream:
+        solution:
+          recipe:                     # mol per kg of water, as in example 5
+            (NH4)2SO4: 0.0227032
+            K2HPO4: 0.00287060
+            MgSO4: 0.00202861
+            K2SO4: 0.000670691
+            CaSO4: 0.0000592844
+        solids:
+          amounts:                    # mol per kg of water: 100 g of tailings
+            Pyrite: 0.578950
+            Sphalerite: 0.0666734
+            Pyrrhotite: 0.00845030
+            Pentlandites: 0.00102226
+            Carbonates: 0.0237490
+      # One population per solid: the particles fed join those of the reactor.
+      cohorts: {count: 1}
+      trigger: {type: continuous, residence_time: 3.2916667, from: -32.916667, until: 7.0}
+  # The suspension is withdrawn as it is in the reactor, at the flow of the feed
+  # (caption of Fig. 4: inlet and outlet flows equal), and not at all after day 7.
+  outflow: {follows: slurry}
+
+# Yields from the leachate, in %: dissolved metal per kg of water over the metal analysed
+# in the 100 g of tailings that a kg of water of the feed carries (table 2: cobalt
+# 19.8531 mmol, nickel 6.37214 mmol, zinc 68.2166 mmol, iron 637.479 mmol).
+observations:
+  series:
+    - name: Eh                # +810 mV during the continuous phase (text)
+      file: texte_mini_pilote.csv
+      series: Eh_continu
+    - name: Co
+      file: fig4_mini_pilote_rendements.csv
+      series: Co_rendement
+      operator: {per: water}
+    - name: Ni
+      file: fig4_mini_pilote_rendements.csv
+      series: Ni_rendement
+      operator: {per: water}
+    - name: Zn
+      file: fig4_mini_pilote_rendements.csv
+      series: Zn_rendement
+      operator: {per: water}
+    - name: Fe                # basis of the published yield not given: no criterion
+      file: fig4_mini_pilote_rendements.csv
+      series: Fe_rendement
+      operator: {scale: 156.868}
+      uncertainty: 10.0

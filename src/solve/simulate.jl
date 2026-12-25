@@ -5,9 +5,10 @@
     EventRecord
 
 An event that occurred during a simulation: `time`, `kind` (`:addition`, `:withdrawal`,
-`:control`, `:appearance`, `:exhaustion`, `:freeze`, `:release`), `name` of the solid,
-component or event, and a
-`value` (amount of reagent added by a controller, fraction withdrawn; `NaN` otherwise).
+`:control`, `:appearance`, `:exhaustion`, `:renewal`, `:freeze`, `:release`), `name` of
+the solid, component or event, and a
+`value` (amount of reagent added by a controller, fraction withdrawn, amount that the
+particles of an exhausted solid would hold when a feed brings it again; `NaN` otherwise).
 """
 struct EventRecord
     time::Float64
@@ -202,6 +203,18 @@ function add_reagent!(u, model::ReactorModel, components::Vector{Float64}, amoun
     return u
 end
 
+# Add the solids of an addition: intact particles, counted as an input.
+function add_solids!(u, model::ReactorModel, brought::Vector{Pair{Int,Float64}})
+    L = model.layout
+    for (s, amount) in brought
+        solid = model.solids[s]
+        u[L.solid_amount[s]] += amount
+        u[L.solid_count[s]] += amount / solid.reference
+        u[L.inputs] .+= amount .* solid.elements
+    end
+    return u
+end
+
 # Release the frozen components that are produced again, or whose total was raised by
 # an event. Returns true if one was released.
 function release!(state::AbstractVector, simulator::Simulator, time, thresholds, sources)
@@ -225,7 +238,13 @@ end
 # trace (just released, or nearly absent from the initial solution) such a jump sends the
 # logarithms of its species far away and the integration fails. These stops limit the
 # growth of the step to a factor of ten while the traces build up.
-start_ramp(t0::Float64, t1::Float64) = [t0 + (t1 - t0) * 10.0^k for k in -14:-5]
+#
+# A stop that the resolution of the time does not tell from the start is left out: when
+# the start is far from the origin of times or close to the end, the first stops are
+# within one unit in the last place of the start, and a step of that length is refused
+# by the solver.
+start_ramp(t0::Float64, t1::Float64) =
+    filter(stop -> stop - t0 > eps(abs(t0)), [t0 + (t1 - t0) * 10.0^k for k in -14:-5])
 
 # The events of a simulation, in a form whose type does not depend on the model.
 #
@@ -341,15 +360,24 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
 
     # Exhaustion of a solid consumed by a reaction. The trace left reacts at once, so
     # that the balance stays exact.
+    consumers_of = Dict{Int,Vector{Int}}()
     for (s, solid) in enumerate(model.solids)
         consumers = [j for (j, r) in enumerate(model.reactions)
                      if !r.reversible && any(p -> first(p) == s && last(p) < 0, r.solids)]
-        (isempty(consumers) || solid.initial == 0) && continue
+        (isempty(consumers) || solid.reference == 0) && continue
+        consumers_of[s] = consumers
+        # Feeds that bring the solid: it is not exhausted while one of them runs.
+        suppliers = [f for f in model.feeds if any(p -> first(p) == s, f.solids)]
+        supplied = t -> any(f -> piecewise_rate(f.times, f.rates, t) > 0, suppliers)
         # The cube root of the fraction left decreases linearly for shrinking spheres.
-        level = cbrt(solid_thresholds[s] / solid.initial)
-        condition = (u, t, integrator) -> any(j -> runtime.active[j], consumers) ?
-                                          cbrt(max(u[L.solid_amount[s]], 0.0) /
-                                               (u[L.solid_count[s]] * solid.initial)) - level : 1.0
+        level = cbrt(solid_thresholds[s] / solid.reference)
+        condition = (u, t, integrator) -> begin
+            any(j -> runtime.active[j], consumers) || return 1.0
+            count = u[L.solid_count[s]]
+            # A solid that no feed has brought yet holds no particle.
+            (count > 0 && !supplied(t)) || return 1.0
+            return cbrt(max(u[L.solid_amount[s]], 0.0) / (count * solid.reference)) - level
+        end
         exhaust! = integrator -> begin
             u = integrator.u
             reaction = model.reactions[first(consumers)]
@@ -362,6 +390,20 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             finish!(integrator)
         end
         continuous(condition, nothing, exhaust!)
+    end
+
+    # A solid that was exhausted and that a feed brings again: its former particles are
+    # gone, those brought are intact, and its reactions start again.
+    restart!(integrator, s) = begin
+        consumers = get(consumers_of, s, Int[])
+        (isempty(consumers) || any(runtime.active[consumers])) && return false
+        # What the particles consumed would hold is recorded: they stay counted in the
+        # amount that the solid would hold had it not reacted.
+        record!(simulator, integrator.t, :renewal, model.solids[s].name,
+            integrator.u[L.solid_count[s]] * model.solids[s].reference)
+        integrator.u[L.solid_count[s]] = 0.0
+        runtime.active[consumers] .= true
+        return true
     end
 
     # A reagent added at once can take the solution beyond the threshold of a solid without
@@ -496,6 +538,8 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             push!(stops, event.time)
             act! = integrator -> begin
                 add_reagent!(integrator.u, model, event.components, 1.0)
+                foreach(p -> restart!(integrator, first(p)), event.solids)
+                add_solids!(integrator.u, model, event.solids)
                 record!(simulator, integrator.t, :addition, event.name)
                 finish!(integrator)
                 appear_after!(integrator)
@@ -542,6 +586,19 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         t -> t in feed_times && any(runtime.frozen),
         integrator -> release!(integrator.u, simulator, integrator.t, thresholds, sources) ?
                       finish!(integrator) : mark_modified!(integrator, false)))
+    # A feed that starts to bring a solid that was exhausted.
+    restarts = [(f, t) for f in model.feeds if !isempty(f.solids) for t in f.times if isfinite(t)]
+    exhausted = s -> (consumers = get(consumers_of, s, Int[]); !isempty(consumers) && !any(runtime.active[consumers]))
+    brings_exhausted = (f, t) -> piecewise_rate(f.times, f.rates, t) > 0 && any(p -> exhausted(first(p)), f.solids)
+    isempty(restarts) || push!(dated_events, DatedEvent(
+        t -> any(r -> last(r) == t && brings_exhausted(first(r), t), restarts),
+        integrator -> begin
+            for (f, t) in restarts
+                (t == plain(integrator.t) && piecewise_rate(f.times, f.rates, t) > 0) || continue
+                foreach(p -> restart!(integrator, first(p)), f.solids)
+            end
+            mark_modified!(integrator, true)
+        end))
     # The vector callback needs one condition at least.
     isempty(state_events) && continuous((u, t, integrator) -> 1.0, nothing, nothing)
     return CallbackSet(
@@ -572,7 +629,7 @@ function absolute_tolerances(model::ReactorModel, abstol::Float64)
         scale[c] = max(abs(u0[c]), floor)
     end
     for (s, solid) in enumerate(model.solids)
-        scale[L.solid_amount[s]] = max(solid.initial, floor)
+        scale[L.solid_amount[s]] = max(solid.initial, solid.reference, floor)
     end
     scale[L.extents] .= floor
     scale[L.inputs] .= max.(abs.(reactor_elements(model, u0)) .* 1e-3, floor)
@@ -868,7 +925,7 @@ function balance_errors(model::ReactorModel, states)
             amount = u[L.solid_amount[s]]
             # Slightly negative amounts within the accuracy of the integration are not
             # reported: the threshold is relative to the initial amount.
-            amount < -SOLID_TOLERANCE * max(solid.initial, 1e-6) && (lowest = min(lowest, amount))
+            amount < -SOLID_TOLERANCE * max(solid.initial, solid.reference, 1e-6) && (lowest = min(lowest, amount))
         end
     end
     return element_error, charge_error, lowest
@@ -927,6 +984,83 @@ Amount (mol) of one solid at time `t`.
 """
 solid_amount(simulation::Simulation, name::AbstractString, t::Real) =
     solid_amounts(simulation, t)[solid_index(simulation.model.solids, name)]
+
+# Solids made of a mineral.
+function mineral_solids(model::ReactorModel, mineral::AbstractString)
+    members = findall(solid -> solid.mineral == mineral, model.solids)
+    isempty(members) && throw(ArgumentError("no solid is made of the mineral \"$mineral\""))
+    return members
+end
+
+"""
+    mineral_amount(simulation, mineral, t)
+
+Amount (mol) of a mineral at time `t`: the sum of the solids made of it (field `mineral`
+of [`SolidPhase`](@ref)), such as the jarosite of an ore and the jarosite that
+precipitates.
+"""
+function mineral_amount(simulation::Simulation, mineral::AbstractString, t::Real)
+    model = simulation.model
+    u = simulation.solution(t)
+    return sum(u[model.layout.solid_amount[s]] for s in mineral_solids(model, mineral))
+end
+
+# The number of particles of the solid is a number of crystals (nucleation and growth).
+counts_crystals(model::ReactorModel, s::Integer) =
+    any(r -> r.law isa NucleationGrowthRate && any(p -> first(p) == s, r.solids), model.reactions)
+
+# Fraction of what the reactor held at time `a` that is still in it at time `b`: what the
+# continuous withdrawal and the dated withdrawals have left.
+function remaining_fraction(model::ReactorModel, a::Real, b::Real)
+    times, rates = model.outflow.times, model.outflow.rates
+    withdrawn = 0.0
+    for i in eachindex(times)
+        start, stop = max(times[i], a), min(i < length(times) ? times[i+1] : Inf, b)
+        stop > start && (withdrawn += rates[i] * (stop - start))
+    end
+    fraction = exp(-withdrawn)
+    for event in model.events
+        event isa Withdrawal && a < event.time < b && (fraction *= 1 - event.fraction)
+    end
+    return fraction
+end
+
+# Amount (mol) that solid `s` would hold at time `t`, in the state `u`, had it not
+# reacted: its particles, and those consumed before it was fed again (events `:renewal`),
+# less what the withdrawals took of them. Zero for a solid that only forms in the reactor.
+#
+# At the date of an event the state of a simulation is the one before the event: the
+# particles consumed are then still in the number of particles, and a renewal or a
+# withdrawal at `t` itself is not counted.
+function unreacted(simulation::Simulation, u::AbstractVector, s::Integer, t::Real)
+    model = simulation.model
+    solid = model.solids[s]
+    solid.reference > 0 || return zero(eltype(u))
+    counts_crystals(model, s) && throw(ArgumentError(
+        "solid \"$(solid.name)\" nucleates and grows: its number of particles is a number of " *
+        "crystals, and the amount it would hold unreacted is not followed"))
+    amount = u[model.layout.solid_count[s]] * solid.reference
+    for event in simulation.events
+        event.kind == :renewal && event.name == solid.name && event.time < t || continue
+        amount += event.value * remaining_fraction(model, event.time, t)
+    end
+    return amount
+end
+
+"""
+    unreacted_amount(simulation, mineral, t)
+
+Amount (mol) that the solids of a mineral would hold at time `t` had they not reacted:
+what was charged and what the feeds brought, less what the withdrawals took. With
+[`mineral_amount`](@ref) it gives the conversion of a mineral in a reactor that is fed
+and withdrawn, `1 - mineral_amount / unreacted_amount`. Zero for a mineral that only
+forms in the reactor.
+"""
+function unreacted_amount(simulation::Simulation, mineral::AbstractString, t::Real)
+    model = simulation.model
+    u = simulation.solution(t)
+    return sum(unreacted(simulation, u, s, t) for s in mineral_solids(model, mineral))
+end
 
 # Share of a solid made of the mass of its nuclei above which `simulate` warns.
 const NUCLEI_WARNING = 0.01

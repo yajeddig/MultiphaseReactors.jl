@@ -43,15 +43,17 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
         @test only(e.time for e in result(example, :simulation).events if e.kind == :appearance) ≈ 277.7 atol = 0.5
         @test countlines(joinpath(EXAMPLE_OUTPUT, "results.csv")) > 100
     end
-    # In both levels: every configuration and campaign file of examples 3 to 6 is read, and
+    # In both levels: every configuration and campaign file of examples 3 to 7 is read, and
     # one model of each example is simulated over a short time. What these examples compute
     # (stored calibrations, profiles, tables) is checked by the full level.
-    @testset "examples 3 to 6: files read, short simulation" begin
-        # Example, model simulated, short interval in its unit of time (days, days, days, s).
+    @testset "examples 3 to 7: files read, short simulation" begin
+        # Example, model simulated, short interval in its unit of time (days, days, days, s,
+        # days). That of example 7 is the first hour of its start-up batch.
         short = [("03_hubau_abiotic_leaching", "config.yaml", (0.0, 0.05)),
             ("04_hubau_bioleaching", "config_55.yaml", (0.0, 0.05)),
             ("05_makinen_pulp_density", "config_50.yaml", (-0.04, 0.01)),
-            ("06_gypsum_nucleation_growth", "config_50mM_21C.yaml", (0.0, 600.0))]
+            ("06_gypsum_nucleation_growth", "config_50mM_21C.yaml", (0.0, 600.0)),
+            ("07_makinen_minipilot", "config.yaml", (-52.916667, -52.87))]
         for (name, model, span) in short
             directory = joinpath(examples, name)
             files = filter(endswith(".yaml"), readdir(directory))
@@ -793,6 +795,93 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             # The barrier is the same on the induction times and on the curves, at each order.
             @test induction["base"]["values"][2] ≈ fit("curves")["values"][2] atol = 0.5
             @test induction["order_1"]["values"][2] ≈ 22.56 atol = 0.05
+        end
+    end
+
+    @full_testset "07_makinen_minipilot" begin
+        directory = joinpath(examples, "07_makinen_minipilot")
+        available = try
+            isdir(observations_path(load_config(joinpath(directory, "config.yaml"))))
+        catch
+            false
+        end
+        if available
+            example = run_example(joinpath(directory, "run.jl"))
+            campaign = result(example, :CAMPAIGN)
+            call(name, arguments...) = Base.invokelatest(result(example, name), arguments...)
+            # The model and the parameters are those of example 5, without any change: same
+            # parameters with the same targets, values of the stored calibrations, and the
+            # solids, the biology and the temperature of the test at 100 g/L.
+            five = joinpath(examples, "05_makinen_pulp_density")
+            reference = load_campaign(joinpath(five, "campaign_joint_capacity.yaml"))
+            description(c) = [(p.name, p.lower, p.upper, p.log, p.prior) for p in c.parameters]
+            @test description(campaign) == description(reference)
+            @test [[(path, offset, factor) for (trial, path, offset, factor) in list if trial == 1] for list in campaign.links] ==
+                  [[(path, offset, factor) for (trial, path, offset, factor) in list if trial == 2] for list in reference.links]
+            values = result(example, :VALUES)
+            @test sort(collect(keys(values))) == ["100alone", "50", "joint_capacity"]
+            for (name, pairs) in values
+                stored = TOML.parsefile(joinpath(five, "calibration", "fit_$name.toml"))
+                @test first.(pairs) == stored["parameters"] && last.(pairs) == stored["values"]
+            end
+            raw(trial) = trial.problem.config.raw
+            batch = raw(only(t for t in reference.trials if t.name == "100"))
+            @test [t.name for t in campaign.trials] == ["steady", "1tau", "2tau", "5tau", "160h"]
+            for trial in campaign.trials, key in ("solids", "biology", "temperature", "components")
+                @test raw(trial)[key] == batch[key]
+            end
+            # What the trials change: the feed before day 0, and the end of the continuous phase.
+            slurry(trial) = only(f for f in raw(trial)["reactor"]["feeds"] if f["name"] == "slurry")["trigger"]
+            τ = 79 / 24
+            @test [slurry(t)["from"] for t in campaign.trials] ≈ [-10τ, -τ, -2τ, -5τ, -10τ] atol = 1e-5
+            @test [slurry(t)["until"] for t in campaign.trials] ≈ [7, 7, 7, 7, 160 / 24] atol = 1e-6
+            @test all(t -> slurry(t)["residence_time"] ≈ τ, campaign.trials)
+            @test all(t -> t.problem.tspan[1] ≈ slurry(t)["from"] - 20 && t.problem.tspan[2] == 14.0, campaign.trials)
+            @test all(t -> raw(t)["reactor"]["outflow"] == Dict("follows" => "slurry"), campaign.trials)
+            simulations = result(example, :SIMULATIONS)
+            @test length(simulations) == 15
+            @test all(s -> s.element_error < 1e-8 && s.charge_error < 1e-8, Base.values(simulations))
+            # Start of the start-up batch: the iron oxidised up to +875 mV, at pH 1.6.
+            start = aqueous_state(simulations[("joint_capacity", "steady")], campaign.trials[1].problem.tspan[1])
+            @test 1000 * Eh(start, campaign.trials[1].problem.config.redox_couple) ≈ 875.0 atol = 1.0
+            @test pH(start) ≈ 1.6 atol = 1e-6
+            # Verdicts (README.md). The main set fails in every trial: its biomass grows
+            # more slowly than it is withdrawn and is washed out, and nothing is leached.
+            verdicts = result(example, :VERDICTS)
+            trials = ["steady", "1tau", "2tau", "5tau", "160h"]
+            @test all(name -> verdicts[("joint_capacity", name)] == "failed", trials)
+            @test all(name -> verdicts[("100alone", name)] == "failed", trials)
+            @test all(name -> verdicts[("50", name)] == "compatible with the experimental uncertainty", trials)
+            main = result(example, :CRITERION)[("joint_capacity", "steady")]
+            @test length(main) == 9 && !any(line -> line.deviation <= line.limit, main)
+            @test all(line -> line.simulated < 1, main[1:3])
+            cells(name, t) = solid_amount(simulations[("joint_capacity", name)], "Biomass", t)
+            dilution, growth = 1 / τ, Dict(values["joint_capacity"])["growth_rate"]
+            @test growth < dilution / 3
+            # Between the start of the feed and day 0 the growth is at its saturation.
+            @test cells("steady", 0.0) / cells("steady", -10τ) ≈ exp(-(dilution - growth) * 10τ) rtol = 0.05
+            @test cells("1tau", 0.0) > 100 * cells("steady", 0.0)
+            # The two other sets keep their biomass: the ferrous iron of the plateau is the
+            # one at which the cells grow at the dilution rate.
+            for name in ("50", "100alone")
+                state = call(:state, name, "steady", 7.0)
+                @test state.ferrous ≈ call(:steady_ferrous, name) rtol = 0.02
+                @test call(:growth_rate, name, "steady", 7.0) ≈ dilution rtol = 0.01
+                @test state.tailings ≈ 100 atol = 0.5
+            end
+            @test isnan(call(:steady_ferrous, "joint_capacity"))
+            # That form of the steady state holds because the biology of example 5 has no
+            # decay, no maintenance, no inhibition, no limit by oxygen and one temperature.
+            @test all(t -> isempty(intersect(keys(raw(t)["biology"]), ("decay", "maintenance", "Ki", "oxygen", "Ea"))), campaign.trials)
+            @test result(example, :DECAY) == 0.0
+            near = result(example, :CRITERION)[("50", "steady")]
+            @test near[4].deviation < 30 && near[3].deviation < 10 && all(line -> line.deviation == 0, near[7:8])
+            # The yield from the leachate and the yield from the residue are the same number.
+            for name in ("50", "100alone"), element in ("Co", "Ni", "Zn"), t in (0.0, 7.0, 10.0, 14.0)
+                @test call(:leachate_yield, name, "steady", element, t) ≈ call(:residue_yield, name, "steady", element, t) atol = 0.5
+            end
+            # Every trial is written from five days before day 0, every quarter of a day.
+            @test countlines(joinpath(EXAMPLE_OUTPUT, "results.csv")) == 1 + 3 * 5 * 77
         end
     end
 end

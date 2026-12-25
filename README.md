@@ -107,6 +107,13 @@ growth gives how the induction time depends on the supersaturation and on temper
 not the shape of the curves; the empirical law gives the shape, not the induction times.
 The curves identify a product of the nucleation and growth constants, not each of them.
 
+See [`examples/07_makinen_minipilot`](examples/07_makinen_minipilot) for a reactor fed
+continuously with pulp, then run in batch, predicted with the parameters of example 5
+without any change and read against a criterion written beforehand. The prediction fails:
+the biomass calibrated on the batch tests grows more slowly than the reactor is withdrawn
+and is washed out. A continuous run gives a lower bound on the growth rate that the batch
+tests do not give.
+
 ## Documentation
 
 The sources of the documentation are in [`docs/src`](docs/src); build it with

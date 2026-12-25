@@ -1,0 +1,8 @@
+# Example 7, sensitivity to the state at day 0: the reactor is fed continuously during
+# two residence times before day 0, instead of ten. See README.md.
+extends: config.yaml
+
+reactor:
+  feeds:
+    - name: slurry
+      trigger: {from: -6.583333}
