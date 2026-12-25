@@ -18,11 +18,11 @@ extends: config_G_bio.yaml
 # 118.475 mg/kg not dissolved at the first point is in the pyrite.
 solids:
   - name: FeS-alt
-    formula: {Fe: 0.99725928, Co: 0.00274072, S: 1}
+    formula: {Fe: 0.99725928416, Co: 0.00274071584, S: 1}
     initial: {amount: 0.023555}
     dissolution:
       - name: acid
-        stoichiometry: {Fe+2: 0.99725928, Co+2: 0.00274072}
+        stoichiometry: {Fe+2: 0.99725928416, Co+2: 0.00274071584}
   - name: Pyrite
     formula: {Fe: 0.99287371, Co: 0.00712629, S: 2}
     initial: {amount: 0.051237}

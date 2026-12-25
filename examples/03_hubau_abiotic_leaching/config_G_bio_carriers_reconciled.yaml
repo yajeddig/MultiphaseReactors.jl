@@ -22,6 +22,10 @@ solids:
       k_ref: 1.0              # mol/m2/day per unit of activity of H+, calibrated
       activities: {H+: 1.0}
       stoichiometry: {Other Co carriers: -1, H+: -2, Co+2: 1, H2O: 1}
+  # The cobalt of the pyrite for the value of `carriers` below: the other carriers take
+  # their cobalt from it.
+  - name: Pyrite
+    formula: {Fe: 0.99358156578, Co: 0.00641843901}
 
 calibration:
   parameters:

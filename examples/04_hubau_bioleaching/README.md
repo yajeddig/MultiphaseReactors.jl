@@ -34,6 +34,20 @@ days of the tests at 60 L/h of air.
 | `campaign_55S0.yaml`, `config_N55_fig3_S0.yaml` | Sensitivity of step A: the elemental sulfur oxidised of the test of Fig. 3 as an observation; the stored calibration of step A is not replaced |
 | `plot_T.py` | Step 4: `bioleaching_T.png` from `results_T.csv`, written by `run.jl` |
 
+How each file is built (the test suite builds every one of them this way):
+
+| Files | Alone, `simulate(load_config(file), tspan)` | Calibration |
+|---|---|---|
+| The 10 `config_B*.yaml` (step B) | Yes: the model at the starting values of its calibration | By its own problem, `CalibrationProblem(load_config(file), tspan)`, as `decisive.jl` does |
+| The 16 other `config_*.yaml`: the tests of steps A and 4 and their common parts (`config_55.yaml`, `config_T.yaml`) | Yes: the model with the constants written in the file | Through a campaign only; they have no calibration section, and a calibration of one of them alone is refused |
+| The 12 `campaign_*.yaml` | No | `load_campaign(file)`, as `calibrate.jl` and `run.jl` do |
+
+In a file with calibration parameters that set several numbers at once (the cobalt shared
+between its carriers, the sulfur of the acid pathway), these numbers are written with the
+values that the parameters give: the file simulated alone is the starting point of its
+calibration. The model of a stored calibration is obtained through its problem or its
+campaign, with the values of `calibration/fit_*.toml`.
+
 ```
 julia --project=. -t 4 examples/04_hubau_bioleaching/calibrate.jl fit 55 starts=6 candidates=120 from=55 decades=1 iterations=10 nopolish
 julia --project=. -t 4 examples/04_hubau_bioleaching/calibrate.jl profile 55 activity 7 between=1.3e-12,3.1e-12 iterations=20 continuation

@@ -4,6 +4,10 @@
 # marked "example 3" are its calibrated optimum. See README.md.
 extends: ../03_hubau_abiotic_leaching/config_G_bio_carriers_reconciled.yaml
 
+# The calibration parameters of these tests are those of the campaign files: the section
+# inherited from the configuration of example 3 does not apply to them.
+calibration: null
+
 components: [H2O, H+, SO4-2, Fe+2, Fe+3, K+, Na+, Mg+2, Co+2, Ca+2, NH4+, H2PO4-]
 
 # Medium 0Km: (NH4)2SO4 3.70 g/L, H3PO4 0.80 g/L, MgSO4.7H2O 0.52 g/L, KOH 0.48 g/L (one

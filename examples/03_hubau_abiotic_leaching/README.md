@@ -87,6 +87,13 @@ beyond the counts; the kinetics of the sink of ferric iron.
 | `calibration/REPORT.md` | All the tables printed by `calibrate.jl report` |
 | `oxidation_bound.jl` | Smallest amount of ferrous iron oxidised, from the measured iron and potential alone |
 
+Every configuration is built alone, `simulate(load_config(file), tspan)`, and by its
+calibration problem, `CalibrationProblem(load_config(file), tspan)`. The numbers that a
+parameter sets together (the cobalt shared between its carriers) are written in the file
+with the values that the parameters give: the file simulated alone is the starting point
+of its calibration. The model of a stored calibration is obtained through its problem,
+with the values of `calibration/fit_*.toml`.
+
 ```
 julia --project=. examples/03_hubau_abiotic_leaching/run.jl
 python examples/03_hubau_abiotic_leaching/plot.py

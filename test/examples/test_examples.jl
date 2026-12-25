@@ -66,19 +66,27 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
                 catch
                     false
                 end
+                # Every file of the directory is a campaign, loaded below, or a configuration.
+                # A configuration is built as it stands. One with calibration parameters is
+                # also built by its calibration problem, and the numbers that its linked
+                # parameters set (several numbers for one parameter) are written in the
+                # file with the values that these parameters give: the model of the file
+                # alone is the starting point of its calibration. One without parameters
+                # is a model, or a test of a campaign: a calibration of it alone is refused.
+                number(raw, path) = (place = MultiphaseReactors.locate(raw, path); Float64(place[1][place[2]]))
                 for file in configs
                     config = load_config(joinpath(directory, file))
-                    # A file is built as it stands. Two files of example 4, whose calibration
-                    # parameters set several coefficients of a reaction at once, hold these
-                    # coefficients rounded: their model is the one that their calibration
-                    # problem builds, which needs the measured data.
-                    linked = any(p -> haskey(p, "targets"), get(get(config.sections, "calibration", Dict()), "parameters", []))
-                    built = try
-                        ReactorModel(config)
-                    catch
-                        linked && available ? ReactorModel(CalibrationProblem(config, (0.0, 1.0)).config) : nothing
+                    @test ReactorModel(config) isa ReactorModel
+                    parameters = get(get(config.sections, "calibration", Dict()), "parameters", [])
+                    if isempty(parameters)
+                        @test_throws ArgumentError CalibrationProblem(config, (0.0, 1.0))
+                    elseif available
+                        problem = CalibrationProblem(config, (0.0, 1.0))
+                        @test ReactorModel(problem.config) isa ReactorModel
+                        paths = unique!([string(target["path"]) for p in parameters for target in get(p, "targets", [])])
+                        gaps = [abs(number(config.raw, path) - number(problem.config.raw, path)) for path in paths]
+                        @test maximum(gaps; init = 0.0) < 1e-8
                     end
-                    (linked && !available && built === nothing) || @test built isa ReactorModel
                 end
                 for file in setdiff(files, configs)
                     available || continue

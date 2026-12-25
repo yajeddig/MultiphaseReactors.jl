@@ -44,7 +44,7 @@ solids:
   # of ore (microprobe bounds of the article), the rest being in the pyrite. The formulas
   # below are those for 48 mg/kg.
   - name: FeS-alt
-    formula: {Fe: 0.997495, Co: 0.002505, S: 1}
+    formula: {Fe: 0.997495168, Co: 0.002504832, S: 1}
     molar_volume: 18.2e-6
     initial: {amount: 0.0695}
     surface: {model: monosize, d0: 235.0e-6}
@@ -53,7 +53,7 @@ solids:
         law: generic
         k_ref: 1.0              # mol/m2/day per unit of activity of H+, calibrated
         activities: {H+: 1.0}   # order assumed; the pH is constant in this test
-        stoichiometry: {FeS-alt: -1, H+: -2, Fe+2: 0.997495, Co+2: 0.002505, S(alpha): 0.5, H2O: 0.5, H2S exported: 0.5}
+        stoichiometry: {FeS-alt: -1, H+: -2, Fe+2: 0.997495168, Co+2: 0.002504832, S(alpha): 0.5, H2O: 0.5, H2S exported: 0.5}
         open: true              # the oxygen comes from the gas
       - name: ferric
         law: nominal_ratio
@@ -67,7 +67,7 @@ solids:
     molar_volume: 1.0e-6        # not used: the solid has no surface and no reaction of its own
     initial: {amount: 0.0}
   - name: Pyrite              # 2.45 % of the ore; carries the rest of the cobalt
-    formula: {Fe: 0.994144, Co: 0.005856, S: 2}
+    formula: {Fe: 0.994143608, Co: 0.005856282, S: 2}
     molar_volume: 23.94e-6
     initial: {amount: 0.043646}
     surface: {model: monosize, d0: 235.0e-6}

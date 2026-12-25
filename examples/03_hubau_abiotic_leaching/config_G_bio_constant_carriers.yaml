@@ -20,6 +20,13 @@ solids:
       k_ref: 1.0              # mol/m2/day per unit of activity of H+, calibrated
       activities: {H+: 1.0}
       stoichiometry: {Other Co carriers: -1, H+: -2, Co+2: 1, H2O: 1}
+  # The cobalt of the altered sulfides for the value of `carriers` below: the other
+  # carriers take their cobalt from them.
+  - name: FeS-alt
+    formula: {Fe: 0.9989406648, Co: 0.0010593352}
+    dissolution:
+      - name: acid
+        stoichiometry: {Fe+2: 0.9989406648, Co+2: 0.0010593352}
   - name: Pyrite
     formula: {Fe: 0.993504, Co: 6.496121e-03, S: 2}
 

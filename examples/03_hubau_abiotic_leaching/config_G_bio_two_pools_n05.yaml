@@ -34,7 +34,7 @@ solids:
         order: 0.57
         coproducts: {S(alpha): 1.0}
   - name: Oxidised FeS-alt
-    formula: {Fe: 8.0, Co: 0.0, O: 26, H: 22.0, S: 1}
+    formula: {Fe: 7.99378385552, Co: 0.00621614448, O: 26, H: 22.0062161445, S: 1}
     molar_volume: 245.2e-6
     initial: {amount: 0.021238}
     surface: {model: monosize, d0: 235.0e-6}
@@ -43,9 +43,9 @@ solids:
         law: generic
         k_ref: 0.1              # mol/m2/day per unit of activity of H+ to the order, calibrated
         activities: {H+: 0.5}
-        stoichiometry: {Oxidised FeS-alt: -1, H+: -22.0, Fe+3: 8.0, Co+2: 0.0, SO4-2: 1, H2O: 22}
+        stoichiometry: {Oxidised FeS-alt: -1, H+: -21.9937838555, Fe+3: 7.99378385552, Co+2: 0.00621614448, SO4-2: 1, H2O: 22}
   - name: Pyrite
-    formula: {Fe: 0.990155, Co: 9.84489e-03, S: 2}
+    formula: {Fe: 0.9931796944, Co: 0.0068201956, S: 2}
 
 calibration:
   parameters:
