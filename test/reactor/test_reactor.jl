@@ -433,7 +433,8 @@
         simulation = simulate(reactor, (0.0, 1000.0))
         @test [(e.kind, e.name, e.time) for e in simulation.events if e.kind in (:addition, :withdrawal)] ==
               [(:addition, "acid", 500.0), (:withdrawal, "sample", 500.0)]
-        # The end of the step, the state before the events, the state after them.
+        # The end of the step, the state before the events, the state after them: three
+        # points fixed by the date of the events, whatever steps the solver takes.
         at_event = findall(==(500.0), simulation.solution.t)
         @test length(at_event) == 3
         @test simulation.solution.u[at_event[1]] == simulation.solution.u[at_event[2]]
@@ -451,11 +452,47 @@
         reactor = acidifying(ReactorEvent[]; k = 1.5e-6)
         reltol = 2.0^-20
         reference = simulate(reactor, (0.0, 1000.0); saveat = collect(0.0:250.0:1000.0), reltol)
+        # The saved times are those asked for (no event in this case): fixed by the call.
         @test reference.solution.t == [0.0, 250.0, 500.0, 750.0, 1000.0]
         for saveat in (0.0:250.0:1000.0, 0:250:1000, [0, 250, 500, 750, 1000])
             simulation = simulate(reactor, (0.0, 1000.0); saveat, reltol = Float32(reltol), maxiters = Int32(1_000_000))
             @test simulation.solution.t == reference.solution.t
             @test simulation.solution.u == reference.solution.u
         end
+    end
+
+    @testset "a simulation does not depend on what ran before" begin
+        # Nothing is shared between two simulations: the same model gives the same result,
+        # bit for bit, whatever was simulated before in the session. The case is a sensitive
+        # one: two identical solids dissolved at a constant rate are exhausted within a few
+        # rounding errors of each other, and the date of their exhaustion moves by 4e-7 in
+        # relative when a last digit changes somewhere (another optimisation level of the
+        # compiler, another kernel of the linear algebra library). The comparison is a
+        # strict equality because the runs compared are the same computation, which takes
+        # the same steps; from one environment to another the last digits can differ.
+        rate_value, amount = 2e-9, 0.0005
+        twins() = begin
+            solids = [formula_solid(system, name, "FeS2"; amount, molar_volume = 23.94e-6, surface = MonoSize(10e-6))
+                      for name in ("Pyrite A", "Pyrite B")]
+            ReactorModel(system, model, solution(base); solids,
+                reactions = [dissolution(system, solids, solid.name, ConstantRate(rate_value)) for solid in solids])
+        end
+        span = (0.0, 1.5 * 10e-6 / 2 / (23.94e-6 * rate_value))
+        record(simulation) = (simulation.solution.t, simulation.solution.u,
+            [(e.kind, e.name, e.time) for e in simulation.events])
+        reactor = twins()
+        reference = record(simulate(reactor, span))
+        @test sort!([name for (kind, name, _) in reference[3] if kind == :exhaustion]) == ["Pyrite A", "Pyrite B"]
+
+        # Other models in between: dated events, a controller, other options, and the model
+        # of the case itself with another tolerance.
+        acid, soda = formula_components(system, "H2SO4"), formula_components(system, "NaOH")
+        simulate(acidifying([Addition(100.0, soda, 0.05), Controller(acid; threshold = 2.0, target = 1.6)]), (0.0, 3000.0))
+        simulate(acidifying([Addition(500.0, acid, 0.05), Withdrawal(500.0, 0.1)]; k = 1.5e-6), (0.0, 1000.0);
+            saveat = 0.0:250.0:1000.0, reltol = 1e-4)
+        simulate(reactor, (0.0, span[2] / 3); reltol = 1e-4)
+
+        @test record(simulate(reactor, span)) == reference          # the same object
+        @test record(simulate(twins(), span)) == reference          # the model built again
     end
 end

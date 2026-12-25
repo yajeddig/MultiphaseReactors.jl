@@ -147,7 +147,11 @@ using Logging
             simulation = simulate(with_values(trial.problem.config, paths), trial.problem.tspan)
             sum(sum(abs2, r) for r in residuals(trial.problem, simulation))
         end
-        @test calibration_objective(reading, start) ≈ single rtol = 1e-8
+        # The two sides do not save at the same times, so they do not take the same steps:
+        # the simulated values agree to ten times the relative tolerance of the solver
+        # (1e-5), and a residual, which is a difference of such values, to less. A hundred
+        # times the tolerance on the sum of the squares.
+        @test calibration_objective(reading, start) ≈ single rtol = 1e-4
         @test calibration_objective(joint, values) < 1e-6
         @test length(simulate(joint, values)) == 2
         @test_throws ArgumentError simulate(joint, ["unknown" => 1.0])

@@ -367,7 +367,12 @@ MultiphaseReactors.deviations_at(::PitProblem, values) = ["all" => (rms = 0.0, w
         # The estimates of each point give back its objective, with any solver options.
         for (estimates, value) in zip(profile.estimates, profile.objective)
             @test issetequal(first.(estimates), [p.name for p in result.parameters])
-            @test calibration_objective(sulfur, estimates) ≈ value rtol = 1e-6 atol = 1e-12
+            # The objective is computed again, by a simulation that need not take the
+            # steps of the one of the profile: a hundred times the relative tolerance of
+            # the solver on a sum of squares of residuals. With exact data the objective
+            # of the optimum is zero to the noise of the solver: under 1e-6, as for the
+            # calibrations of this file that must find the data.
+            @test calibration_objective(sulfur, estimates) ≈ value rtol = 1e-4 atol = 1e-6
         end
         @test calibration_objective(sulfur) ≈ result.initial_objective
         tight = CalibrationProblem(sulfur.config, sulfur.tspan; reltol = 1e-9)

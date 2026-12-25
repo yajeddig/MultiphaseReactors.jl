@@ -70,6 +70,18 @@ MR_TEST_LEVEL=full julia --project=. -e 'using Pkg; Pkg.test()'         # full
 - Continuous integration runs the fast level on Julia 1.10 on every push to `main` and
   every pull request, and the full level on Julia 1.10 and on the latest release on a
   version tag, once a week, and on a manual run that asks for it.
+- The weekly run, on the public repository, imposes a kernel of the linear algebra library
+  that is not the native one of the machine (`OPENBLAS_CORETYPE=Prescott`): the last
+  digits of a simulation depend on that kernel, so on the processor, and a test that
+  passes on one machine only is found within the week. A manual run can ask for the same
+  kernel. Locally: `OPENBLAS_CORETYPE=Prescott MR_TEST_LEVEL=full julia --project=. -e
+  'using Pkg; Pkg.test()'`.
+- A test of a simulation never asserts a number of steps, nor a number of points chosen
+  by the step control, nor a strict equality between two computations that do not take
+  the same steps: all depend on the machine. The points fixed by the user or by the model
+  (`saveat`, imposed times, times of events) can be counted. A test compares physical
+  quantities, with a criterion tied to the tolerance of the solver (ten times the
+  relative tolerance, in the existing tests) and written next to it.
 
 **Before a pull request that touches the package or the examples**, the full level is run
 locally and its result is written in the body of the pull request.
@@ -80,7 +92,9 @@ The full level compares the objectives of the stored calibrations of the example
 their recomputed values at 1e-4 in relative. A closer comparison, to 13 digits, only
 holds on one machine with one kernel of the linear algebra library: from one kernel of
 OpenBLAS to another, the objectives differ in their sixth digit. To check that a change
-moves no result, run before and after it, with the kernel fixed:
+moves no result, run before and after it, with the kernel fixed and at the default
+optimisation level of Julia (no `-O1`: the optimisation level changes the last digits
+too):
 
 ```
 OPENBLAS_CORETYPE=HASWELL julia --project=. tools/regression/objectives.jl > before.txt

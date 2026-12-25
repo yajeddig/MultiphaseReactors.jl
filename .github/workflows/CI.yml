@@ -5,6 +5,10 @@ name: CI
 # - fast, on a push to main and on a pull request: Julia 1.10, optimisation level 1;
 # - full, on a version tag, once a week and on a manual run that asks for it: Julia 1.10
 #   and the latest release, default optimisation.
+#
+# The weekly run imposes a kernel of the linear algebra library that is not the native one
+# of the machine: the last digits of a simulation depend on that kernel, so on the
+# processor, and a test that only passes on some machines is then found within the week.
 on:
   push:
     branches: [main]
@@ -17,6 +21,11 @@ on:
         type: choice
         options: [fast, full]
         default: full
+      kernel:
+        description: Kernel of the linear algebra library (OPENBLAS_CORETYPE)
+        type: choice
+        options: [native, Prescott]
+        default: native
   schedule:
     # Mondays at 03:17 UTC.
     - cron: '17 3 * * 1'
@@ -49,16 +58,23 @@ jobs:
       level: ${{ steps.choose.outputs.level }}
       versions: ${{ steps.choose.outputs.versions }}
       optimize: ${{ steps.choose.outputs.optimize }}
+      kernel: ${{ steps.choose.outputs.kernel }}
     steps:
       - id: choose
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           ASKED: ${{ inputs.level }}
+          ASKED_KERNEL: ${{ inputs.kernel }}
         run: |
           level=fast
           if [[ "$EVENT" == schedule || "$REF" == refs/tags/v* ]]; then level=full; fi
           if [[ "$EVENT" == workflow_dispatch ]]; then level="${ASKED:-full}"; fi
+          # Empty: the native kernel of the machine. Prescott only needs the instructions
+          # that every 64-bit processor has.
+          kernel=''
+          if [[ "$EVENT" == schedule ]]; then kernel=Prescott; fi
+          if [[ "$EVENT" == workflow_dispatch && "$ASKED_KERNEL" == Prescott ]]; then kernel=Prescott; fi
           if [[ "$level" == full ]]; then
             # The whole suite, as a user runs it: both versions, default optimisation.
             versions='["1.10", "1"]'
@@ -73,11 +89,12 @@ jobs:
             echo "level=$level"
             echo "versions=$versions"
             echo "optimize=$optimize"
+            echo "kernel=$kernel"
           } >> "$GITHUB_OUTPUT"
-          echo "Test level: $level, Julia $versions, optimisation '${optimize:-default}'"
+          echo "Test level: $level, Julia $versions, optimisation '${optimize:-default}', kernel '${kernel:-native}'"
 
   test:
-    name: Julia ${{ matrix.version }} (${{ needs.level.outputs.level }})
+    name: Julia ${{ matrix.version }} (${{ needs.level.outputs.level }}${{ needs.level.outputs.kernel && format(', {0}', needs.level.outputs.kernel) || '' }})
     needs: level
     runs-on: ubuntu-latest
     strategy:
@@ -86,6 +103,8 @@ jobs:
         version: ${{ fromJSON(needs.level.outputs.versions) }}
     env:
       MR_TEST_LEVEL: ${{ needs.level.outputs.level }}
+      # Empty, OpenBLAS chooses the kernel of the processor, as without the variable.
+      OPENBLAS_CORETYPE: ${{ needs.level.outputs.kernel }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -96,8 +115,17 @@ jobs:
           # Caches saved before the generic target hold images built for one processor;
           # mixing them with the new ones breaks precompilation. The name starts afresh.
           cache-name: julia-cache-generic;workflow=${{ github.workflow }};job=${{ github.job }}
-      - name: Show the Julia version and the processor
-        run: julia -e 'using InteractiveUtils; versioninfo()'
+      - name: Show the Julia version, the processor and the linear algebra kernel
+        shell: julia --color=yes {0}
+        run: |
+          using InteractiveUtils, LinearAlgebra
+          versioninfo()
+          kernel = try
+              unsafe_string(ccall((:openblas_get_corename64_, "libopenblas64_"), Cstring, ()))
+          catch
+              "unknown"
+          end
+          println("Linear algebra kernel: ", kernel)
       - uses: julia-actions/julia-buildpkg@v1
       # The example scripts are run by the test suite. No coverage: it is sent nowhere and
       # costs a third more.

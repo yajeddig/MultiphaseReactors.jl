@@ -9,7 +9,9 @@
 @testset "precompilation workload" begin
     simulation = MultiphaseReactors.precompile_workload()
     @test simulation isa Simulation
-    @test length(simulation.solution.t) == 3                # the saved times asked for
+    # The three saved times asked for, and no other: points fixed by the call, not by the
+    # step control. An event in the interval would add its own.
+    @test simulation.solution.t == [0.0, 0.5, 1.0]
     @test simulation.element_error < 1e-8
     @test simulation.charge_error < 1e-8
 
