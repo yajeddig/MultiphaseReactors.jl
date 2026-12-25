@@ -386,17 +386,42 @@
         # model without the controller.
         acid, soda = formula_components(system, "H2SO4"), formula_components(system, "NaOH")
         addition = Addition(100.0, soda, 0.05; name = "base")
-        controlled = simulate(acidifying([addition, Controller(acid; threshold = 2.0, target = 1.6)]), (0.0, 3000.0))
-        free = simulate(acidifying([addition]), (0.0, 3000.0))
+        reactor = acidifying([addition, Controller(acid; threshold = 2.0, target = 1.6)])
+        controlled = simulate(reactor, (0.0, 3000.0); reltol = 1e-6)
+        free = simulate(acidifying([addition]), (0.0, 3000.0); reltol = 1e-6)
+        # Ten times the relative tolerance of the solver: the global error is not bounded by
+        # the tolerance of one step.
+        tolerance = 1e-5
+        same(t) = isapprox(pH(aqueous_state(controlled, t)), pH(aqueous_state(free, t)); atol = tolerance) &&
+                  isapprox(solid_amount(controlled, "Pyrite", t), solid_amount(free, "Pyrite", t); rtol = tolerance)
         @test pH(aqueous_state(controlled, 101.0)) > 2.05
         @test pH(aqueous_state(controlled, 3000.0)) < 1.95
+
+        # No event is recorded.
         @test !any(e -> e.kind == :control, controlled.events)
         @test [(e.kind, e.name) for e in controlled.events] == [(e.kind, e.name) for e in free.events]
-        @test pH(aqueous_state(controlled, 3000.0)) ≈ pH(aqueous_state(free, 3000.0)) atol = 1e-6
-        @test solid_amount(controlled, "Pyrite", 3000.0) ≈ solid_amount(free, "Pyrite", 3000.0) rtol = 1e-6
+
+        # The step stopped at the crossing: a state is saved where the pH is the threshold.
+        later = findall(>(100.0), controlled.solution.t)
+        values = [pH(AqueousState(reactor, controlled.solution.u[i])) for i in later]
+        stop = controlled.solution.t[later[argmin(abs.(values .- 2.0))]]
+        @test minimum(abs, values .- 2.0) < 1e-8
+
+        # The state is not modified there. Up to the stop the two runs take the same steps:
+        # the state at the stop is that of the run without the controller. Nothing is added
+        # (the acid of the controller would take the pH to 1.6 and raise the total sulfate),
+        # and the simulation is continuous across the stop.
+        @test same(stop)
+        before, after = aqueous_state(controlled, stop - 1e-6), aqueous_state(controlled, stop + 1e-6)
+        @test pH(after) ≈ pH(before) atol = tolerance
+        @test after.totals ≈ before.totals rtol = tolerance
+        at_stop = findall(==(stop), controlled.solution.t)
+        @test all(i -> controlled.solution.u[i] == controlled.solution.u[first(at_stop)], at_stop)
+
+        # After the stop the steps of the two runs differ, and so can their number: the
+        # results agree to the tolerance of the solver, not to the last digit.
+        @test all(same, (300.0, 1000.0, 3000.0))
         @test controlled.element_error < 1e-8
-        # The stop at the crossing leaves saved points; it changes no state.
-        @test 0 <= length(controlled.solution.t) - length(free.solution.t) <= 2
     end
 
     @testset "dated events at the same time" begin
@@ -420,12 +445,15 @@
 
     @testset "saved times as a vector or as a range" begin
         # The options are converted before the solver: a range, a vector of integers or
-        # of reals give the same result, and none compiles the solver again.
+        # of reals give the same result, and none compiles the solver again. The tolerance
+        # is a power of two, the same number as a 32-bit and as a 64-bit real: a tolerance
+        # that the conversion changed, were it in its last digit, would change the steps.
         reactor = acidifying(ReactorEvent[]; k = 1.5e-6)
-        reference = simulate(reactor, (0.0, 1000.0); saveat = collect(0.0:250.0:1000.0))
+        reltol = 2.0^-20
+        reference = simulate(reactor, (0.0, 1000.0); saveat = collect(0.0:250.0:1000.0), reltol)
         @test reference.solution.t == [0.0, 250.0, 500.0, 750.0, 1000.0]
         for saveat in (0.0:250.0:1000.0, 0:250:1000, [0, 250, 500, 750, 1000])
-            simulation = simulate(reactor, (0.0, 1000.0); saveat, reltol = 1.0f-6, maxiters = Int32(1_000_000))
+            simulation = simulate(reactor, (0.0, 1000.0); saveat, reltol = Float32(reltol), maxiters = Int32(1_000_000))
             @test simulation.solution.t == reference.solution.t
             @test simulation.solution.u == reference.solution.u
         end
