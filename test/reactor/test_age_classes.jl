@@ -107,6 +107,30 @@ using ForwardDiff
         end
     end
 
+    @testset "a class is emptied at its own threshold" begin
+        # Fed without end, a class empties at every window. It is swept when its particles
+        # hold 1e-4 of what they held intact: followed down to the threshold of the other
+        # solids, each class costs the solver ten steps or more at every window. These
+        # sweeps are not recorded.
+        τ, load = lifetime, 2e-5
+        reactor = fed_reactor(τ, load; classes = ring(4))
+        simulation = simulate(reactor, (0.0, 6 * lifetime); reltol = 1e-9, abstol = 1e-12)
+        classes, L = only(reactor.rings).classes, reactor.layout
+        left = [u[L.solid_amount[c]] / (u[L.solid_count[c]] * reactor.solids[c].reference)
+                for u in simulation.solution.u for c in classes if u[L.solid_count[c]] > 0]
+        @test MultiphaseReactors.CLASS_EXHAUSTION == 1e-4
+        @test minimum(left) ≈ MultiphaseReactors.CLASS_EXHAUSTION rtol = 1e-2
+        @test isempty(simulation.events)
+        # The class that is the last of its solid to hold particles is followed as any
+        # solid, and dates the exhaustion of the solid: see "feed stopped" below.
+        stopped = simulate(fed_reactor(τ, load; classes = ring(4), stop = 2 * lifetime), (0.0, 4 * lifetime);
+            reltol = 1e-9, abstol = 1e-12)
+        left = [u[L.solid_amount[c]] / (u[L.solid_count[c]] * reactor.solids[c].reference)
+                for u in stopped.solution.u for c in classes if u[L.solid_count[c]] > 0]
+        @test minimum(left) < 1e-2 * MultiphaseReactors.CLASS_EXHAUSTION
+        @test only(e.kind for e in stopped.events) == :exhaustion
+    end
+
     @testset "start of the feed: no particle older than the feed" begin
         # A reactor without solid, fed from the start: after `x` lifetimes the particles
         # are aged `x` lifetimes at most. Same threshold, with eight classes.

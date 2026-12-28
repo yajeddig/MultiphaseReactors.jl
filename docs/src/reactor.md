@@ -41,7 +41,7 @@ The parts of the model have their own pages:
 | Solver | Status |
 |---|---|
 | `:rodas5p` (Rosenbrock) | Default, the only solver that is guaranteed: balances closed to 1e-14 up to an ionic strength of 1.6 mol/kg in the tests |
-| `:fbdf` (multistep BDF) | Experimental: 2 to 4 times faster, but unreliable at high ionic strength. In one environment the balance left the criterion (1e-7) from 1.1 mol/kg and the integration became unstable at 1.6 mol/kg; the outcome of that case was not the same in another environment. It also left the balance criterion (2e-8 to 3e-8) on scenarios at moderate ionic strength, depending on the machine. The solver is not part of the test suite; the cases are kept as scripts in `benchmark/solvers/`. |
+| `:fbdf` (multistep BDF) | Experimental: 2 to 4 times faster, but unreliable at high ionic strength. In one environment the balance left the criterion (1e-7) from 1.1 mol/kg and the integration became unstable at 1.6 mol/kg; the outcome of that case was not the same in another environment. It also left the balance criterion (2e-8 to 3e-8) on scenarios at moderate ionic strength, depending on the machine, and on a dose at the date at which a feed starts (8e-8). The solver is not part of the test suite; the cases are kept as scripts in `benchmark/solvers/`. |
 
 When a solution starts far above the saturation of a solid (saturation index of 6 in a
 test), the first hour of the simulation concentrates all the rejected steps: 47 of 152
@@ -145,10 +145,11 @@ Such a component is frozen, at constant number of unknowns:
   the conversion at steady state is overestimated, by up to 6 points for spheres
   dissolved at a constant rate (see [Solids brought by a feed](@ref)). [Age classes](@ref)
   follow the particles by window of feeding, at a cost in unknowns and in steps.
-- At a change of rate of a feed or of the withdrawal the integration stops, and the steps
-  shorten on the approach of that date: the last evaluations of a step that ends there
-  already see the new rate. The result stays within the tolerance of the solver; a solid
-  absent until then can hold a trace of the order of that tolerance at that date.
+- At a change of rate of a feed or of the withdrawal the integration stops, and the state
+  is saved there before and after the change. The rates in force are held by the state
+  of the simulation and changed by an event at the date: the step that ends there is
+  computed with the rates of the period that ends, and a solid absent until then holds
+  nothing at that date. [`reactor_rhs!`](@ref) reads these rates, not the time.
 - Solid solutions are ideal and homogeneous, and their end members share one rate
   constant.
 - The precipitation law with a threshold and a delay is verified against its own

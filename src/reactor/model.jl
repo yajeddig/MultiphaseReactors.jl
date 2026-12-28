@@ -1160,6 +1160,30 @@ mutable struct Runtime{T}
     receiver::Vector{Int}         # position, in each ring of age classes, of the class that receives
     filled::Vector{Bool}          # the class that receives holds particles
     spent::Vector{Bool}           # all the particles of the solid of the ring are consumed
+    feed_rates::Vector{Float64}   # rate in force of each feed
+    outflow_rate::Float64         # rate in force of the withdrawal
+    repairs::Int                  # steps after which the species of a trace component were recomputed
+end
+
+"""
+    set_rates!(runtime, model, t)
+
+Set the rates in force of the feeds and of the withdrawal to those of the period that
+starts at `t` or holds it.
+
+The right-hand side of the reactor reads these rates, not the time. During a simulation
+they are changed by an event at the date of each change: the step that ends at that date
+is computed with the rates of the period that ends. Read from the time, the last
+evaluations of that step, at its end, would see the rates of the next period, and the
+error estimate of the solver would refuse every step that ends at the date until it is
+short enough.
+"""
+function set_rates!(runtime::Runtime, model, t::Real)
+    for (k, feed) in enumerate(model.feeds)
+        runtime.feed_rates[k] = piecewise_rate(feed.times, feed.rates, t)
+    end
+    runtime.outflow_rate = piecewise_rate(model.outflow.times, model.outflow.rates, t)
+    return runtime
 end
 
 struct Simulator{E,T,P<:AbstractVector}
@@ -1364,8 +1388,8 @@ function production_rate(model::ReactorModel, runtime::Runtime, u::AbstractVecto
         stopped(reaction, runtime.frozen, value) && continue
         total += max(reaction.components[component] * value, 0.0)
     end
-    for feed in model.feeds
-        total += max(piecewise_rate(feed.times, feed.rates, t) * feed.composition[component], 0.0)
+    for (k, feed) in enumerate(model.feeds)
+        total += max(runtime.feed_rates[k] * feed.composition[component], 0.0)
     end
     return total
 end
@@ -1388,7 +1412,8 @@ bounded_logarithms(ln_m::AbstractVector) =
 
 Right-hand side of the reactor model, `M * du/dt = f(u, t)`: differential equations of
 the totals, the solids, the extents and the inputs, then the residual of the speciation
-equations (rows of the mass matrix equal to zero). At a state where it is not finite, or
+equations (rows of the mass matrix equal to zero). The rates of the feeds and of the
+withdrawal are those that the runtime of the simulator holds, not those of the time `t`. At a state where it is not finite, or
 where a rate law refuses its arguments, it returns large finite values, so that the
 solver rejects the step.
 """
@@ -1479,8 +1504,8 @@ function reactor_equations!(du, u, simulator::Simulator, t)
         end
     end
 
-    for feed in model.feeds
-        flow = piecewise_rate(feed.times, feed.rates, t)
+    for (k, feed) in enumerate(model.feeds)
+        flow = runtime.feed_rates[k]
         flow == 0 && continue
         for c in 1:nc
             du[c] += flow * feed.composition[c]
@@ -1502,7 +1527,7 @@ function reactor_equations!(du, u, simulator::Simulator, t)
         end
     end
 
-    out = piecewise_rate(model.outflow.times, model.outflow.rates, t)
+    out = runtime.outflow_rate
     if out != 0
         for c in 1:nc
             frozen[c] && continue                # the trace of a frozen component stays

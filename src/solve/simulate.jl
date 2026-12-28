@@ -56,6 +56,9 @@ Result of [`simulate`](@ref).
 - `ionic_strength`: largest ionic strength (mol/kg) over the saved states.
 - `time_outside_domain`: time spent above the largest ionic strength of the activity
   model ([`max_ionic_strength`](@ref)), from the saved states.
+- `repairs`: number of steps after which the species of a component present as a trace
+  were recomputed from its total, because the step had left them without relation to it.
+  The state is then modified outside the solver; zero in a simulation that needed none.
 
 Use [`aqueous_state`](@ref), [`solid_amount`](@ref) and [`extent`](@ref) to read it.
 """
@@ -67,13 +70,20 @@ struct Simulation{M<:ReactorModel,S}
     charge_error::Float64
     ionic_strength::Float64
     time_outside_domain::Float64
+    repairs::Int
 end
+
+# Without a number of repairs: none.
+Simulation(model::ReactorModel, solution, events::Vector{EventRecord}, element_error::Real, charge_error::Real,
+    ionic_strength::Real, time_outside_domain::Real) =
+    Simulation(model, solution, events, element_error, charge_error, ionic_strength, time_outside_domain, 0)
 
 function Base.show(io::IO, simulation::Simulation)
     stats = simulation.solution.stats
     print(io, "Simulation(", simulation.solution.retcode, ", ", stats.naccept,
-        " steps accepted, ", stats.nreject, " rejected, ", length(simulation.events),
-        " events, element balance ", round(simulation.element_error; sigdigits = 2), ")")
+        " steps accepted, ", stats.nreject, " rejected, ", length(simulation.events), " events, ")
+    simulation.repairs == 0 || print(io, simulation.repairs, " repairs of the species of a trace, ")
+    print(io, "element balance ", round(simulation.element_error; sigdigits = 2), ")")
 end
 
 const BALANCE_TOLERANCE = 1e-8
@@ -84,6 +94,19 @@ A component is frozen, and a solid is taken as exhausted, when its amount falls 
 still resolves the amount to about 1 %; below, it is only numerical noise.
 """
 const FREEZE_FACTOR = 100.0
+"""
+An age class is taken as exhausted when its particles hold less than this fraction of
+what they held intact: their size is then under 5 % of what it was. A class empties at
+every window, and the amount of shrinking particles nears zero as the cube of the time
+left: the solver follows it with steps in proportion to that time, about one step per
+factor of two. Down to the threshold of the other solids (1e-8 for the usual tolerance)
+that took 10 to 13 steps per class and per window on example 7; down to 1e-4 it takes
+half of them. What is left reacts at once, as for any solid: 1e-4 of the amount of a
+class, at most 5 % of the life of a particle too early. The class that is the last of its
+solid to hold particles keeps the threshold of the other solids: the exhaustion of the
+solid is dated as before.
+"""
+const CLASS_EXHAUSTION = 1e-4
 
 # Values of a state, a time or a number that may carry derivatives (dual numbers).
 plain(x::Real) = ForwardDiff.value(x)
@@ -163,13 +186,71 @@ function polish_unknowns!(unknowns::Vector{Float64}, model::ReactorModel, runtim
     return unknowns
 end
 
+# Amount of each component that the species of a state carry, mol.
+function carried_amounts(model::ReactorModel, u::AbstractVector)
+    eq, L = model.equations, model.layout
+    water = exp(plain(u[L.water]))
+    carried = zeros(L.nc)
+    for (j, a) in enumerate(eq.solutes)
+        molality = exp(plain(u[L.solutes[j]]))
+        for c in 1:L.nc
+            eq.stoichiometry[a, c] == 0 || (carried[c] += water * eq.stoichiometry[a, c] * molality)
+        end
+    end
+    return carried
+end
+
+"""
+    restore_species!(u, model, runtime, components; tolerance = 1e-8) -> Bool
+
+Recompute the algebraic unknowns of the state `u` when the species of one of the
+`components` no longer carry its total: less than half of it, or more than twice. Returns
+true if the state was changed. [`simulate`](@ref) counts these repairs
+(`simulation.repairs`): each one modifies the state outside the solver.
+
+The balance of a component is checked on a scale fixed at the start, never below 1e-4 mol
+per kg of water. For a component present as a trace (1e-12 mol when it has just been
+released) this check sees nothing, and one linearised stage of the solver can send the
+logarithms of its species thousands of units away: when the trace is produced by a
+reaction whose rate has a kink (a proportional regulation that starts), the stage gives a
+total that is negative by more than the trace, within the tolerance of everything else.
+The molalities then underflow to zero, the balance of the component no longer depends on
+its unknowns, the error estimate does not see them and the step is accepted. From there
+the matrices of the solver are singular: every trial step is rejected, the step falls to
+the resolution of the time and the integration stops ("Unstable"). The totals of such a
+state are right: its species are recomputed from them, as after an event.
+
+The components are those that can be frozen: a component that a species can produce (H+
+through OH-) has a total that does not measure what its species hold.
+"""
+function restore_species!(u::AbstractVector, model::ReactorModel, runtime::Runtime,
+    components::Vector{Int}; tolerance::Real = 1e-8)
+    carried = carried_amounts(model, u)
+    lost = false
+    for c in components
+        runtime.frozen[c] && continue
+        total = plain(u[c])
+        total > 0 || continue
+        lost |= !(total / 2 <= carried[c] <= 2 * total)
+    end
+    lost && make_consistent!(u, model, runtime; tolerance)
+    return lost
+end
+
+# Components that can be frozen: solutes that no species produces from the others.
+freezable_components(model::ReactorModel) = [c for c in 1:model.layout.nc
+                                             if c != model.system.solvent && model.aqueous_position[c] != 0 &&
+                                                !any(<(0), view(model.system.nu_secondary, :, c))]
+
 idle_runtime(model::ReactorModel, t0::Float64, ::Type{T} = Float64) where {T} = update_mask!(Runtime{T}(
         trues(length(model.reactions)), fill(t0, length(model.reactions)), zeros(length(model.reactions)),
         [s.initial for s in model.solids], falses(model.layout.nc),
         falses(size(model.equations.stoichiometry, 1)),
         zeros(T, length(model.equations.solutes)), zeros(length(model.phases)),
         zeros(length(model.phases)), Any[], ones(Int, length(model.rings)),
-        falses(length(model.rings)), falses(length(model.rings))), model)
+        falses(length(model.rings)), falses(length(model.rings)),
+        Float64[piecewise_rate(feed.times, feed.rates, t0) for feed in model.feeds],
+        piecewise_rate(model.outflow.times, model.outflow.rates, t0), 0), model)
 
 function solution_pH(u::AbstractVector{Float64}, simulator::Simulator, proton::Int)
     _, ln_a = solution_state(simulator.model.equations, view(u, simulator.model.layout.solutes),
@@ -304,7 +385,8 @@ struct StateEvent
     down::Any
 end
 
-# An event at a given time: `condition(t)`, and `effect(integrator)`.
+# An event at a given time: `condition(t)`, and `effect(integrator)`, which returns whether
+# it modified the state.
 struct DatedEvent
     condition::Any
     effect::Any
@@ -350,6 +432,9 @@ end
 
 # The dated events are applied together, in the order of their declaration, when the
 # condition of one of them holds: the state is then saved once before and once after.
+# The solver is told once whether the state was modified: it was if one effect says so.
+# Were each effect to tell the solver itself, the last one would undo what the others
+# declared (a release that releases nothing, after a dose at the same date).
 struct DatedCondition
     events::Vector{DatedEvent}
 end
@@ -362,9 +447,12 @@ struct DatedEffects
 end
 function (effects::DatedEffects)(integrator)
     instant = plain(integrator.t)
+    modified = false
     for event in effects.events
-        (event.condition(instant)::Bool) && event.effect(integrator)
+        (event.condition(instant)::Bool) || continue
+        modified |= event.effect(integrator)::Bool
     end
+    mark_modified!(integrator, modified)
     return nothing
 end
 
@@ -388,6 +476,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
     end
 
     # Largest amount reached by each solid, reference of the exhaustion thresholds.
+    freezable = freezable_components(model)
     track!(integrator) = begin
         for s in eachindex(model.solids)
             runtime.peak[s] = max(runtime.peak[s], plain(integrator.u[L.solid_amount[s]]))
@@ -399,7 +488,11 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         for (k, ring) in enumerate(model.rings)
             runtime.filled[k] = plain(integrator.u[L.solid_count[ring.classes[runtime.receiver[k]]]]) > 0
         end
-        mark_modified!(integrator, false)
+        # A step can leave the species of a trace component without relation to its total.
+        # Their repair modifies the state outside the solver: it is counted.
+        repaired = restore_species!(integrator.u, model, runtime, freezable; tolerance)
+        runtime.repairs += repaired
+        mark_modified!(integrator, repaired)
     end
     tracking = DiscreteCallback((u, t, integrator) -> true, track!; save_positions = (false, false))
 
@@ -420,15 +513,20 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             k = model.ring_of[s]
             ring = model.rings[k]
             members = vcat(ring.solid, ring.classes)
-            feeding = [f for f in model.feeds if any(p -> first(p) == ring.solid, f.solids)]
+            feeding = [i for (i, f) in enumerate(model.feeds) if any(p -> first(p) == ring.solid, f.solids)]
             # The class that receives is not exhausted while a feed runs.
             receiving = t -> receiving_solid(model, runtime, ring.solid) == s &&
-                             any(f -> piecewise_rate(f.times, f.rates, t) > 0, feeding)
-            class_level = cbrt(solid_thresholds[s] / solid.reference)
+                             any(i -> runtime.feed_rates[i] > 0, feeding)
+            # A class has its own threshold. The particles of the solid itself (its charge,
+            # and what left the classes) keep that of the other solids, and so does the
+            # class that is the last to hold particles: it dates the exhaustion of the solid.
+            last_level = cbrt(solid_thresholds[s] / solid.reference)
+            class_level = s == ring.solid ? last_level : cbrt(CLASS_EXHAUSTION)
             class_condition = (u, t, integrator) -> begin
                 count = u[L.solid_count[s]]
                 (count > 0 && !receiving(t)) || return 1.0
-                return cbrt(max(u[L.solid_amount[s]], 0.0) / (count * solid.reference)) - class_level
+                level = any(m -> m != s && u[L.solid_count[m]] > 0, members) ? class_level : last_level
+                return cbrt(max(u[L.solid_amount[s]], 0.0) / (count * solid.reference)) - level
             end
             sweep! = integrator -> begin
                 u = integrator.u
@@ -449,8 +547,8 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             continue
         end
         # Feeds that bring the solid: it is not exhausted while one of them runs.
-        suppliers = [f for f in model.feeds if any(p -> first(p) == s, f.solids)]
-        supplied = t -> any(f -> piecewise_rate(f.times, f.rates, t) > 0, suppliers)
+        suppliers = [i for (i, f) in enumerate(model.feeds) if any(p -> first(p) == s, f.solids)]
+        supplied = t -> any(i -> runtime.feed_rates[i] > 0, suppliers)
         # The cube root of the fraction left decreases linearly for shrinking spheres.
         level = cbrt(solid_thresholds[s] / solid.reference)
         condition = (u, t, integrator) -> begin
@@ -587,11 +685,9 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
     end
 
     # Components that vanish are frozen; they are released when produced again.
-    for c in 1:L.nc
-        (c == model.system.solvent || model.aqueous_position[c] == 0) && continue
-        # A component that a species can produce (H+ through OH-) is never frozen: its
-        # total can be zero or negative in a solution where it is well defined.
-        any(<(0), view(model.system.nu_secondary, :, c)) && continue
+    # A component that a species can produce (H+ through OH-) is never frozen: its total
+    # can be zero or negative in a solution where it is well defined.
+    for c in freezable
         name = model.system.components[c].name
         # The production rate is only evaluated once the total is under the threshold.
         freeze_condition = (u, t, integrator) -> begin
@@ -625,6 +721,17 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         continuous(release_condition, release_now!, nothing)
     end
 
+    # Changes of rate of a feed or of the withdrawal. The rates in force are held by the
+    # state of the simulation and changed here, at the date: the step that ends at the
+    # date is computed with the rates of the period that ends (see `set_rates!`). First of
+    # the dated events: those that follow at the same date see the new rates.
+    changes = Set(t for series in (model.outflow.times, (f.times for f in model.feeds)...) for t in series if isfinite(t))
+    isempty(changes) || push!(dated_events, DatedEvent(t -> t in changes, integrator -> begin
+        former = (copy(runtime.feed_rates), runtime.outflow_rate)
+        set_rates!(runtime, model, plain(integrator.t))
+        return (runtime.feed_rates, runtime.outflow_rate) != former
+    end))
+
     # Age classes: at the end of a window, the oldest class of the ring leaves it and
     # receives in its turn. What it held joins the particles of the solid itself, amount
     # and number of particles. Nothing turns when nothing was brought during the window.
@@ -654,7 +761,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             u[L.solid_count[oldest]] = 0.0
             runtime.receiver[k] = position
             runtime.filled[k] = false
-            mark_modified!(integrator, true)
+            return true
         end
         push!(dated_events, DatedEvent(t -> runtime.filled[k] && t in instants, turn!))
     end
@@ -670,6 +777,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                 record!(simulator, integrator.t, :addition, event.name)
                 finish!(integrator)
                 appear_after!(integrator)
+                return true
             end
             push!(dated_events, DatedEvent(t -> t == event.time, act!))
         elseif event isa Withdrawal
@@ -689,6 +797,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                 end
                 record!(simulator, integrator.t, :withdrawal, event.name, event.fraction)
                 finish!(integrator)
+                return true
             end
             push!(dated_events, DatedEvent(t -> t == event.time, act!))
         elseif event isa Controller
@@ -714,8 +823,8 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
     feed_times = Set(t for f in model.feeds for t in f.times if isfinite(t))
     isempty(feed_times) || push!(dated_events, DatedEvent(
         t -> t in feed_times && any(runtime.frozen),
-        integrator -> release!(integrator.u, simulator, integrator.t, thresholds, sources) ?
-                      finish!(integrator) : mark_modified!(integrator, false)))
+        integrator -> release!(integrator.u, simulator, integrator.t, thresholds, sources) &&
+                      (finish!(integrator); true)))
     # A feed that starts to bring a solid that was exhausted.
     restarts = [(f, t) for f in model.feeds if !isempty(f.solids) for t in f.times if isfinite(t)]
     exhausted = s -> model.ring_of[s] != 0 ? runtime.spent[model.ring_of[s]] :
@@ -728,7 +837,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                 (t == plain(integrator.t) && piecewise_rate(f.times, f.rates, t) > 0) || continue
                 foreach(p -> restart!(integrator, first(p)), f.solids)
             end
-            mark_modified!(integrator, true)
+            return true
         end))
     # The vector callback needs one condition at least.
     isempty(state_events) && continuous((u, t, integrator) -> 1.0, nothing, nothing)
@@ -787,7 +896,15 @@ function crystal_tolerances!(tolerances::Vector{Float64}, model::ReactorModel, a
     return tolerances
 end
 
-const SOLVERS = (rodas5p = Rodas5P, fbdf = FBDF)
+# The factorisation of the linear systems of the solver is fixed: LU written in Julia,
+# whatever the number of unknowns. Left to the solver packages, the choice changes with
+# the size: the same factorisation up to 256 unknowns, then the one of the MKL library
+# where it is available. MKL runs it on several threads that wait actively: a simulation
+# of 258 unknowns then used 2.7 cores for the speed of one, and three simulations at once
+# on four cores took forty times longer each. The result no longer depends on the number
+# of unknowns passing a threshold, nor on which library the machine has.
+const SOLVERS = (rodas5p = () -> Rodas5P(linsolve = GenericLUFactorization()),
+    fbdf = () -> FBDF(linsolve = GenericLUFactorization()))
 
 """
     simulate(model, tspan; solver = :rodas5p, reltol = 1e-6, abstol = 1e-10,
@@ -825,7 +942,9 @@ the state consistent itself, at the start and after every event
 A solid consumed by a reaction is taken as exhausted when its amount falls below 100
 times its absolute tolerance. The trace left reacts at once, so that the balance stays
 exact, and the reactions that consume it stop. For shrinking spheres the exhaustion is
-then dated `(100 * abstol_n / n0)^(1/3)` too early, in relative terms.
+then dated `(100 * abstol_n / n0)^(1/3)` too early, in relative terms. An age class is
+taken as exhausted when its particles hold less than 1e-4 of what they held intact, except
+the last class of its solid to hold particles, which dates the exhaustion of the solid.
 
 # Components that vanish
 When the total of a component falls below 100 times its absolute tolerance and nothing
@@ -914,7 +1033,7 @@ function simulate(model::ReactorModel, tspan::Tuple{<:Real,<:Real}; solver::Symb
     element_error, charge_error, lowest = balance_errors(model, states)
     strength, outside = domain_report(model, plain.(solution.t), states)
     simulation = Simulation(model, solution, EventRecord[e for e in runtime.log],
-        element_error, charge_error, strength, outside)
+        element_error, charge_error, strength, outside, runtime.repairs)
     for name in vcat([solid.name for solid in model.solids], [phase.name for phase in model.phases])
         crystal_positions(model, name) === nothing && continue
         share = nuclei_fraction(simulation, name, plain(t1))

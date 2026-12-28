@@ -29,7 +29,7 @@ calibrated on batch tests predict a continuous regime and the batch that follows
 
 ```
 julia --project=. examples/07_makinen_minipilot/run.jl
-julia --project=. examples/07_makinen_minipilot/age_classes.jl      # three to four minutes
+julia --project=. examples/07_makinen_minipilot/age_classes.jl      # two to three minutes
 ```
 
 ## Data
@@ -476,25 +476,27 @@ about 1 % of the pyrite is outside its own. In the base case of the main set not
 consumed: the particles older than the eight windows of the fast sulfides, half of
 them, are outside the classes, and it does not matter since they are intact.
 
-**Cost.** One thread, Julia 1.10, compilation left out, on a 2.1 GHz processor; each
-trial timed alone. The whole script takes 3 min 22 s.
+**Cost.** One thread, Julia 1.10, compilation left out, on a 2.3 GHz processor; each
+trial timed alone, the shortest of six passes. The whole script takes 2 min 33 s.
 
 | Set | Trial | Unknowns | Dates at which classes turn | Steps accepted | Steps rejected | Time (s) |
 |---|---|---|---|---|---|---|
-| 50 g/L | base case, one population | 158 | | 1038 | 235 | 4.4 |
-| 50 g/L | base case, age classes | 258 | 123 | 6052 | 2615 | 96.0 |
-| 50 g/L | `1tau`, one population | 158 | | 938 | 227 | 4.3 |
-| 50 g/L | `1tau`, age classes | 258 | 33 | 2589 | 1083 | 29.9 |
-| Main | base case, one population | 158 | | 822 | 196 | 3.9 |
-| Main | base case, age classes | 258 | 123 | 1815 | 691 | 21.8 |
-| Main | `1tau`, one population | 158 | | 768 | 196 | 4.3 |
-| Main | `1tau`, age classes | 258 | 33 | 1751 | 699 | 26.3 |
+| 50 g/L | base case, one population | 158 | | 960 | 201 | 3.0 |
+| 50 g/L | base case, age classes | 258 | 123 | 3932 | 1232 | 40.7 |
+| 50 g/L | `1tau`, one population | 158 | | 877 | 198 | 2.7 |
+| 50 g/L | `1tau`, age classes | 258 | 33 | 1802 | 548 | 17.4 |
+| Main | base case, one population | 158 | | 760 | 168 | 2.5 |
+| Main | base case, age classes | 258 | 123 | 1448 | 533 | 13.3 |
+| Main | `1tau`, one population | 158 | | 691 | 156 | 2.3 |
+| Main | `1tau`, age classes | 258 | 33 | 1196 | 459 | 11.3 |
 
-A step costs two to three times more (the Jacobian is dense). Each date at which
-classes turn adds about forty steps in the base case of the set at 50 g/L, where the
-classes of the fast sulfides are consumed one after the other, and eight in that of the
-main set, where none is. The trials with age classes are not run by the tests of the
-package, which read their files and build their models.
+A step costs two and a half to three times more (the Jacobian is dense). A turn of the
+classes costs one or two steps; the steps go to the classes that empty between two
+turns. In the base case of the set at 50 g/L, where three classes of the fast sulfides
+empty per window, the solver takes 24 steps between two dates at which the classes
+turn; in that of the main set, where none empties, about six per date. The trials with
+age classes are not run by the tests of the package, which read their files and build
+their models.
 
 **A reduced setting.** A mineral whose bias stays under half a point can be left as one
 population. Here it is the pyrite, in the continuous phase (0.15 point at most on the
@@ -509,17 +511,11 @@ plateau; 0.5 to 0.6 point at the end of the batch phase):
           Carbonates: {count: 1}
 ```
 
-The base case of the set at 50 g/L then has 233 unknowns and takes 68 s instead of 96 s
-(measured once; `age_classes.jl` does not run it). At day 7 the zinc is the same to 0.03
+The base case of the set at 50 g/L then has 233 unknowns and takes 34 s instead of 41 s
+(`age_classes.jl` does not run it). At day 7 the zinc is the same to 0.03
 point (87.83 % against 87.79 %) and the pyrite dissolved is 16.50 % against 16.41 %. The
 sphalerite, the pyrrhotite and the pentlandites are above half a point and keep their
 classes.
-
-**Tolerance of one trial.** The trial `1tau` with age classes runs at a relative
-tolerance of 5e-5, the others at 1e-4. At 1e-4 its integration stops with the main set,
-at day -16.7 of the start-up batch, when a component present as a trace is released;
-the classes are still empty at that date. From 8e-5 to 1e-5 it goes through and the
-yields are the same to a thousandth of a point.
 
 ### Limits
 

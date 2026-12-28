@@ -12,8 +12,8 @@
 # Simulates the four trials of campaign_age_classes.yaml (the base case and the trial fed
 # during one residence time before day 0, each with one population and with age classes)
 # with two sets of parameters of example 5, prints the tables of README.md and writes
-# results_age_classes.csv. The longest trial takes a minute and a half, the eight
-# simulations three to four minutes.
+# results_age_classes.csv. The longest trial takes forty seconds, the eight simulations
+# two to three minutes.
 
 using MultiphaseReactors
 using Printf

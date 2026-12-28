@@ -28,7 +28,8 @@ are applied together.
 |---|---|
 | Several conditions cross zero at the same time | Their events are all applied at that time, each on the state left by the previous one, in the order of their declaration: solids, solid solutions, components, then the events of the model. Two controllers with the same threshold both act |
 | A condition crosses zero in the direction that has no effect: the pH falls back under the threshold of an acid controller, above which a dated addition had taken it | The step stops at the crossing and the state is saved there. Nothing is modified and no event is recorded; the result is that of a run without this stop, to the tolerance of the solver |
-| Two dated events at the same time | Both are applied, in the order of their declaration. The state is saved once before them and once after them |
+| Two dated events at the same time | Both are applied, in the order of their declaration, after the change of rate of a feed or of the withdrawal that falls at that time. The state is saved once before them and once after them, and the solver is told once whether the state was modified |
+| A feed or the withdrawal changes its rate | The rates in force are held by the state of the simulation, and an event changes them at the date. The step that ends at the date is computed with the rates of the period that ends: the solver does not see the change before it happens |
 
 The date of an event is the root of its condition, found to the last digit of the
 floating-point numbers. That last digit depends on the machine and on the versions of the
@@ -151,7 +152,11 @@ multiples of one another are the same dates.
 
 The exhaustion of a class is not recorded: its particles leave it and stay counted. The
 solid has one `:exhaustion` event, when none of its classes holds a particle any more,
-and one `:renewal` event when it is brought again after that.
+and one `:renewal` event when it is brought again after that. A class is taken as
+exhausted when its particles hold 1e-4 of what they held intact, their size then at 5 %
+of what it was: what is left reacts at once. The class that is the last of its solid to
+hold particles is followed down to the threshold of the other solids, so that the
+exhaustion of the solid is dated as that of a solid without classes.
 
 **What the classes cost in accuracy.** Same case as the table of the section above
 (spheres dissolved at a constant rate per unit of surface, `t_c` the time that consumes
@@ -181,12 +186,13 @@ long means that particles leave the ring unconsumed. A solid whose conversion pe
 residence time is low has little to gain (0.4 point at a conversion of 30 %, table
 above): it can stay one population.
 
-**What the classes cost in time.** The Jacobian is dense, and each date at which classes
-turn stops the integration. On the mini-pilot of example 7 (eight classes for four
-minerals, 123 dates): 258 unknowns instead of 158, 6052 accepted steps instead of 1038,
-and 96 s per trial instead of 4.4 s; about forty steps per date. See
-`examples/07_makinen_minipilot/README.md` for what the classes change there, mineral by
-mineral, and for a reduced setting.
+**What the classes cost in time.** The Jacobian is dense, and the solver follows each
+class that empties: a turn of the classes costs one or two steps, a class that empties
+five to six. On the mini-pilot of example 7 (eight classes for four minerals, 123
+dates at which classes turn, three classes that empty per window): 258 unknowns instead
+of 158, 3932 accepted steps instead of 960, and 41 s per trial instead of 3 s; 24 steps
+per window. See `examples/07_makinen_minipilot/README.md` for what the classes change
+there, mineral by mineral, and for a reduced setting.
 
 Age classes are refused for a solid that no feed and no addition brings, for a solid
 whose surface model does not follow the size of its particles, and for a solid whose

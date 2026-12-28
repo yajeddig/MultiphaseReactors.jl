@@ -1,7 +1,7 @@
 # Example 7 with age classes: the model of config.yaml, in which the particles that the
 # pulp brings are followed by the window of feeding in which they came, instead of
 # joining one population per solid. Nothing else changes. Simulated by age_classes.jl,
-# a minute and a half per trial. See README.md.
+# forty seconds for the longest trial. See README.md.
 extends: config.yaml
 
 reactor:

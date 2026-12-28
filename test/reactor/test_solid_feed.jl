@@ -133,6 +133,65 @@
         @test simulation.solution(stop + lifetime)[inputs] ≈ simulation.solution(stop + 1.0)[inputs] rtol = 1e-12
     end
 
+    @testset "change of rate: the step that ends at the date keeps the rates of its period" begin
+        # A pulp fed from a date to a reactor without solid, withdrawn from the same date.
+        # The right-hand side reads the rates in force from the state of the simulation,
+        # and an event changes them at the date. Read from the time, the evaluations made
+        # at the end of the step that reaches the date would see the pulp already: the
+        # solver then shortens its steps before the date, and the solid holds a trace
+        # there.
+        τ, load, start = 500.0, 2e-5, 300.0
+        solids = [pyrite(; reference = load * initial.water_mass)]
+        flow = initial.water_mass / τ
+        reactor = ReactorModel(system, model, initial; solids, reactions = reactions(solids),
+            feeds = [Feed(liquor, [start], [flow]; solids = feed_solids(solids, ["Pyrite" => load]))],
+            outflow = Outflow([start], [1 / τ]))
+        amount, count = reactor.layout.solid_amount[1], reactor.layout.solid_count[1]
+
+        # The rates of a runtime are those of the period that holds its time.
+        runtime = MultiphaseReactors.idle_runtime(reactor, 0.0)
+        @test runtime.feed_rates == [0.0] && runtime.outflow_rate == 0.0
+        simulator = MultiphaseReactors.Simulator(reactor, runtime)
+        state = copy(reactor.initial)
+        make_consistent!(state, reactor, runtime)
+        closed = reactor_rhs!(similar(state), state, simulator, start)
+        @test closed == reactor_rhs!(similar(state), state, simulator, 0.0)
+        @test closed[amount] == 0.0 && closed[count] == 0.0
+        MultiphaseReactors.set_rates!(runtime, reactor, start)
+        @test runtime.feed_rates == [flow] && runtime.outflow_rate == 1 / τ
+        fed = reactor_rhs!(similar(state), state, simulator, start)
+        @test fed[amount] ≈ flow * load rtol = 1e-14
+        @test fed[count] ≈ 1 / τ rtol = 1e-14
+        @test MultiphaseReactors.set_rates!(runtime, reactor, prevfloat(start)).feed_rates == [0.0]
+        @test MultiphaseReactors.idle_runtime(reactor, start).feed_rates == [flow]
+
+        simulation = simulate(reactor, (0.0, start + 10τ); reltol = 1e-9, abstol = 1e-12)
+        # Until the date nothing is brought: the solid holds nothing at the date itself,
+        # in the state saved at the end of the step and in the one saved before the event.
+        at_start = findall(==(start), simulation.solution.t)
+        @test length(at_start) == 3
+        @test all(u -> u[amount] == 0.0 && u[count] == 0.0, simulation.solution.u[1:at_start[2]])
+        @test simulation.solution.u[at_start[1]] == simulation.solution.u[at_start[3]]
+        # After it, the reactor of the test above, started at the date.
+        F = load * initial.water_mass / τ
+        for t in (0.02τ, 0.5τ, 2τ, 10τ)
+            intact, left = reduced(τ, F, t)
+            @test unreacted_amount(simulation, "Pyrite", start + t) ≈ F * τ * (1 - exp(-t / τ)) rtol = 1e-7
+            @test solid_amount(simulation, "Pyrite", start + t) ≈ left rtol = 1e-5
+        end
+        @test simulation.element_error < 1e-8
+
+        # A feed whose rate does not change at a date of the withdrawal: the event of that
+        # date changes the rate of the withdrawal alone.
+        reactor = ReactorModel(system, model, initial; solids, reactions = reactions(solids),
+            feeds = [Feed(liquor, flow; solids = feed_solids(solids, ["Pyrite" => load]))],
+            outflow = Outflow([-Inf, start], [1 / τ, 2 / τ]))
+        runtime = MultiphaseReactors.idle_runtime(reactor, 0.0)
+        @test runtime.feed_rates == [flow] && runtime.outflow_rate == 1 / τ
+        @test MultiphaseReactors.set_rates!(runtime, reactor, start).outflow_rate == 2 / τ
+        @test runtime.feed_rates == [flow]
+    end
+
     @testset "reactor charged, then fed" begin
         # A charge of the pulp density of the feed: the intact amount stays that of the
         # charge, and the solid goes from the state of a batch to the steady state.

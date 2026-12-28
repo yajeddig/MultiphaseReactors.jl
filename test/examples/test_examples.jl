@@ -98,8 +98,8 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             end
         end
     end
-    # Example 7 with age classes. Its trials are not simulated by the tests (up to a minute
-    # and a half each): their files are read and their models are built. What the classes
+    # Example 7 with age classes. Its trials are not simulated by the tests (up to forty
+    # seconds each): their files are read and their models are built. What the classes
     # compute is checked against a quadrature in test/reactor/test_age_classes.jl.
     @testset "07_makinen_minipilot: files of the age classes" begin
         directory = joinpath(examples, "07_makinen_minipilot")
@@ -142,7 +142,10 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
                     trial = only(t for t in reference.trials if t.name == name).problem
                     @test campaign.trials[i].problem.config.raw == trial.config.raw
                     @test campaign.trials[i].problem.tspan == trial.tspan && campaign.trials[i].problem.options == trial.options
+                    # The trial with age classes has the span and the options of its trial
+                    # with one population.
                     @test campaign.trials[i+1].problem.tspan == trial.tspan
+                    @test campaign.trials[i+1].problem.options == trial.options
                 end
             end
         end

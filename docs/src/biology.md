@@ -6,7 +6,7 @@ A biomass that oxidises a dissolved substrate is described by the kinetics of Mo
 
 ```
 μ      = μ_max(T) * S / (K_s + S * (1 + P / K_i)) * C_O2 / (K_O2 + C_O2)
-q      = μ / Y + m_s                       substrate consumed per unit of biomass and time
+q      = μ / Y + m_s * S / (K_s + S)       substrate consumed per unit of biomass and time
 r_bio  = q * X                             rate of the reaction, mol of substrate per time
 dX/dt  = (μ - k_d) * X - withdrawals
 ```
@@ -19,12 +19,13 @@ dX/dt  = (μ - k_d) * X - withdrawals
 | `C_O2` | Imposed: saturation with a gas at a given partial pressure, from the dissolution constant of the gas in the database ([`gas_solubility`](@ref)), ideal gas and activity coefficient of one. `K_O2 = 0` removes the limitation |
 | Biomass as a state | A solid without elements ([`biomass_solid`](@ref)): one state variable, withdrawn with the suspension. Its unit is free: its equation is divided by the yield in the system given to the solver ([Reactor](reactor.md)) |
 | Imposed biomass | [`BiomassProfile`](@ref): `X(t)` interpolated linearly, no state |
-| Inhibition, maintenance, decay | Off by default (`K_i = Inf`, `m_s = 0`, `k_d = 0`) |
+| Maintenance | The constant `m_s` of Pirt multiplied by the saturation of the substrate, `S / (K_s + S)`, with the half-saturation of the growth: `m_s` far above `K_s`, nothing without substrate. A maintenance that does not depend on the substrate goes on consuming when none is left: the total of the substrate is driven below zero, and the trace that a feed or a reaction brings back is emptied at once (the integration then stopped just after the release of the component) |
+| Inhibition, maintenance, decay | Off by default (`K_i = Inf`, `m_s = 0`, `k_d = 0`). The inhibition by the product and the oxygen act on the growth, not on the maintenance |
 
 Limits: the carbon, nitrogen and phosphorus taken up by the cells are not described; the
-maintenance term does not vanish with the substrate (the reaction stops when the
-substrate component is frozen); a single biomass and a single substrate reaction; no lag
-phase (the biomass is active from the start: in examples 4 and 5 the simulated potential
+maintenance has no half-saturation of its own, and a biomass that lacks substrate for
+its maintenance does not decay faster for it; a single biomass and a single substrate
+reaction; no lag phase (the biomass is active from the start: in examples 4 and 5 the simulated potential
 is too high at the start of the tests).
 
 ## Verification
@@ -33,7 +34,9 @@ is too high at the start of the tests).
 |---|---|---|
 | Specific growth rate, inhibition, oxygen term, Arrhenius, Pirt | Hand calculation | rounding |
 | Monod growth in a batch without solid | Implicit analytical solution `μ_max t = (1 + a) ln(X/X0) - a ln(S/S0)` | 1e-6, up to 70 % of the substrate consumed |
-| Decay and maintenance without growth | Exponential decay and its integral | 1e-6 |
+| Decay and maintenance without growth | Exponential decay of the biomass; implicit solution for the substrate, `K_s ln(S/S0) + S - S0 = -m_s X0 (1 - exp(-k_d t)) / (k_d W)` | 1e-6, 47 % of the substrate consumed |
+| Maintenance above what a feed brings | Substrate consumed to the end, frozen, then released when a feed starts: steady value of `D (S_in - S) = (m_s X / W) S / (K_s + S)` | 1e-6 |
+| Steady state of a continuous reactor | `S = K_s (D + k_d) / (μ_max - D - k_d)` and `X = D (S_in - S) / ((D + k_d) / Y + m_s S / (K_s + S))`; washout rate | 1e-6; 1e-3 on the rate |
 | Imposed biomass profile | Integral of the profile | 1e-4 |
 | Oxygen at saturation | `K(T) * p` with the constant of the database; 2.68e-4 mol/kg in air at 25 degC | 1 % |
 

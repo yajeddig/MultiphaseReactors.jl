@@ -8,11 +8,7 @@ trials:
   - {name: steady, config: config.yaml, tspan: [-52.916667, 14.0], options: {reltol: 1.0e-4, maxiters: 200000}}
   - {name: steady_classes, config: config_age_classes.yaml, tspan: [-52.916667, 14.0], options: {reltol: 1.0e-4, maxiters: 200000}}
   - {name: 1tau, config: config_1tau.yaml, tspan: [-23.291667, 14.0], options: {reltol: 1.0e-4, maxiters: 200000}}
-  # Tolerance halved for this trial: at 1.0e-4 its integration stops with the set of the
-  # two pulp densities, at day -16.7 of the start-up batch, when a trace component is
-  # released (the classes are still empty then). From 8.0e-5 to 1.0e-5 it goes through,
-  # and the yields are the same to a thousandth of a point.
-  - {name: 1tau_classes, config: config_age_classes_1tau.yaml, tspan: [-23.291667, 14.0], options: {reltol: 5.0e-5, maxiters: 200000}}
+  - {name: 1tau_classes, config: config_age_classes_1tau.yaml, tspan: [-23.291667, 14.0], options: {reltol: 1.0e-4, maxiters: 200000}}
 
 # Nothing is calibrated: the groups only serve to read the campaign.
 weighting: reading

@@ -15,6 +15,7 @@ module MultiphaseReactors
 using EzXML: EzXML, eachelement, nodecontent, nodename, readxml
 using ForwardDiff: ForwardDiff
 using LinearAlgebra
+using LinearSolve: GenericLUFactorization
 using Logging: Logging
 using Random: Random
 using OrdinaryDiffEqBDF: FBDF

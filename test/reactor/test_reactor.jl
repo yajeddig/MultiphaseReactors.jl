@@ -3,6 +3,15 @@
 
 # Times are in minutes in these tests: the unit of the rate constants.
 
+# What the effects of the dated events use of the integrator of the solver: the time, the
+# state, and whether the state was modified.
+mutable struct DatedStub
+    t::Float64
+    u::Vector{Float64}
+    modified::Bool
+end
+MultiphaseReactors.mark_modified!(stub::DatedStub, modified::Bool) = (stub.modified = modified; nothing)
+
 @testset verbose = true "Reactor model" begin
     T = 315.15
     system = ChemicalSystem(DB, ["H2O", "H+", "SO4-2", "Fe+2", "Fe+3", "K+", "Na+"];
@@ -266,6 +275,99 @@
         @test idle.aqueous_position[cobalt] == 0
     end
 
+    @testset "species of a trace component lost by a step" begin
+        # One linearised stage of the solver can send the logarithms of the species of a
+        # component present as a trace thousands of units away, without the error estimate
+        # seeing it (observed on example 7: sodium at 7e-12 mol, logarithms at -14 325).
+        # The balance of the component then no longer depends on its unknowns, and the
+        # matrices of the next steps are singular. Such a state is repaired after the step.
+        cobalt_system = ChemicalSystem(DB, ["H2O", "H+", "SO4-2", "Fe+2", "Fe+3", "Co+2"];
+            solvent = "H2O")
+        cobalt_model = activity_model(:bdot, DB, cobalt_system)
+        species = species_names(aqueous_species(cobalt_system))
+        initial = speciate(SpeciationProblem(cobalt_system, cobalt_model,
+            solution_recipe(cobalt_system; recipe = Dict("FeSO4" => 0.01, "Fe2(SO4)3" => 0.02),
+                pH = 1.8, adjust_with = "H2SO4"); temperature = T))
+        cobalt = findfirst(==("Co+2"), species_names(cobalt_system.components))
+        solids = [formula_solid(cobalt_system, "Pyrite_Co", "Fe0.985Co0.015S2"; amount = 0.5,
+            molar_volume = 23.94e-6, surface = MonoSize(10e-6))]
+        reactor = ReactorModel(cobalt_system, cobalt_model, initial; solids,
+            reactions = [dissolution(cobalt_system, solids, "Pyrite_Co",
+                ElectrochemicalRate(1.5e-6, findfirst(==("Fe+3"), species), findfirst(==("Fe+2"), species); order = 0.57))])
+        L = reactor.layout
+        components = MultiphaseReactors.freezable_components(reactor)
+        @test cobalt in components
+        # H+ can be produced by a species: its total does not measure what its species hold.
+        @test !(findfirst(==("H+"), species_names(cobalt_system.components)) in components)
+        # A consistent state with cobalt as a trace of 7e-12 mol, released.
+        runtime = MultiphaseReactors.idle_runtime(reactor, 0.0)
+        healthy = copy(reactor.initial)
+        healthy[cobalt] = 7e-12
+        MultiphaseReactors.make_consistent!(healthy, reactor, runtime)
+        carried = MultiphaseReactors.carried_amounts(reactor, healthy)
+        @test carried[cobalt] ≈ 7e-12 rtol = 1e-6
+        @test carried[1:L.nc .!= cobalt_system.solvent] ≈ healthy[1:L.nc][1:L.nc .!= cobalt_system.solvent] rtol = 1e-6
+        # A state that is consistent is left as it is, bit for bit.
+        state = copy(healthy)
+        @test !MultiphaseReactors.restore_species!(state, reactor, runtime, components)
+        @test state == healthy
+        # The species of cobalt, by their stoichiometry.
+        aqueous = reactor.equations.solutes
+        holds = [j for (j, a) in enumerate(aqueous) if reactor.equations.stoichiometry[a, cobalt] != 0]
+        @test length(holds) >= 2
+        # Within a factor of two of the total, the solver brings the species back itself.
+        state[L.solutes[holds]] .+= log(1.5)
+        moved = copy(state)
+        @test !MultiphaseReactors.restore_species!(state, reactor, runtime, components)
+        @test state == moved
+        # Lost: the molalities underflow to zero.
+        for shift in (-14_000.0, -5.0, 3.0)
+            state = copy(healthy)
+            state[L.solutes[holds]] .+= shift
+            @test MultiphaseReactors.restore_species!(state, reactor, runtime, components)
+            @test state[L.solutes] ≈ healthy[L.solutes] atol = 1e-6
+            @test state[1:L.differential] == healthy[1:L.differential]
+            @test MultiphaseReactors.algebraic_residual(state, reactor, runtime) < 1e-8
+        end
+        # A frozen component holds its species at their last values: it is not checked.
+        runtime.frozen[cobalt] = true
+        MultiphaseReactors.update_mask!(runtime, reactor)
+        state = copy(healthy)
+        state[L.solutes[holds]] .-= 14_000.0
+        lost = copy(state)
+        @test !MultiphaseReactors.restore_species!(state, reactor, runtime, components)
+        @test state == lost
+
+        # A repair modifies the state outside the solver: the callback applied after
+        # every step counts it and tells the solver, and the count comes with the result.
+        runtime = MultiphaseReactors.idle_runtime(reactor, 0.0)
+        tolerances = MultiphaseReactors.absolute_tolerances(reactor, 1e-10)
+        callbacks, _ = MultiphaseReactors.build_callbacks(MultiphaseReactors.Simulator(reactor, runtime), 1e-8,
+            100 .* tolerances[1:L.nc], tolerances[1:L.nc], 100 .* tolerances[L.solid_amount])
+        after_step = first(callbacks.discrete_callbacks).affect!
+        stub = DatedStub(0.0, copy(healthy), true)
+        after_step(stub)
+        @test runtime.repairs == 0 && !stub.modified && stub.u == healthy
+        for count in 1:2
+            stub.u[L.solutes[holds]] .-= 14_000.0
+            after_step(stub)
+            @test runtime.repairs == count && stub.modified
+            @test stub.u[L.solutes] ≈ healthy[L.solutes] atol = 1e-6
+        end
+        after_step(stub)
+        @test runtime.repairs == 2 && !stub.modified
+        # None in a simulation of this reactor, as in every test of the suite but this one.
+        simulation = simulate(reactor, (0.0, 1440.0))
+        @test simulation.repairs == 0
+        @test !occursin("repairs", sprint(show, simulation))
+        repaired = MultiphaseReactors.Simulation(simulation.model, simulation.solution, simulation.events,
+            simulation.element_error, simulation.charge_error, simulation.ionic_strength,
+            simulation.time_outside_domain, 3)
+        @test occursin("3 repairs of the species of a trace", sprint(show, repaired))
+        @test MultiphaseReactors.Simulation(simulation.model, simulation.solution, simulation.events,
+            0.0, 0.0, 0.0, 0.0).repairs == 0
+    end
+
     @testset "high ionic strength with a sodium sulfate background" begin
         # Total iron from 8 to about 18 g/L, ionic strength from 1.4 to 1.6 mol/kg: beyond
         # the domain of the B-dot model, a numerical test only.
@@ -356,6 +458,16 @@
         @test isconcretetype(callback_type(busy))
     end
 
+    @testset "factorisation of the solver fixed, whatever the number of unknowns" begin
+        # Left to the solver packages, the factorisation of the linear systems changes
+        # above 256 unknowns to that of a library whose threads wait actively: three
+        # simulations of 258 unknowns side by side on four cores then took forty times
+        # longer each. Both solvers get the factorisation written in Julia.
+        for solver in keys(MultiphaseReactors.SOLVERS)
+            @test MultiphaseReactors.SOLVERS[solver]().linsolve isa MultiphaseReactors.GenericLUFactorization
+        end
+    end
+
     @testset "state events that cross zero together" begin
         # Two controllers with the same threshold: their conditions cross zero at the same
         # time. Both act then, in the order of their declaration: the first brings the pH
@@ -442,6 +554,64 @@
         @test pH(after) < pH(before) - 0.1
         @test after.water_mass ≈ 0.9 * before.water_mass rtol = 1e-3
         @test simulation.element_error < 1e-8
+    end
+
+    @testset "dated effects of one instant: the state is declared modified" begin
+        # One callback of the solver applies all the dated events of an instant, and the
+        # solver is told once whether the state was modified. The declaration of one effect
+        # must not be undone by the next: two effects at one instant, the first modifies
+        # the state and says so, the second says that it modified nothing.
+        stub = DatedStub(0.0, [1.0], false)
+        events = [MultiphaseReactors.DatedEvent(t -> true,
+                integrator -> (integrator.u[1] += 1.0; MultiphaseReactors.mark_modified!(integrator, true); true)),
+            MultiphaseReactors.DatedEvent(t -> true,
+                integrator -> (MultiphaseReactors.mark_modified!(integrator, false); false))]
+        MultiphaseReactors.DatedEffects(events)(stub)
+        @test stub.u == [2.0]
+        @test stub.modified
+
+        # In a model: a dose of acid at the date at which a feed starts, while a component
+        # is frozen and stays so (sodium, absent until a dose of soda brings it later).
+        # The dose modifies the state; the event that releases the frozen components at
+        # the start of a feed, applied after it, releases nothing.
+        sodium_free = Dict("FeSO4" => 0.01, "Fe2(SO4)3" => 0.02, "K2SO4" => 0.02)
+        acid, soda = formula_components(system, "H2SO4"), formula_components(system, "NaOH")
+        water = zeros(length(system.components))
+        water[system.solvent] = 1.0
+        reactor = ReactorModel(system, model, solution(sodium_free); feeds = [Feed(water, [200.0], [1e-3])],
+            events = [Addition(200.0, acid, 0.05; name = "acid"), Addition(800.0, soda, 0.01; name = "soda")])
+        sodium = findfirst(==("Na+"), species_names(system.components))
+        proton = findfirst(==("H+"), species_names(system.components))
+        @test reactor.initially_frozen[sodium]
+        runtime = MultiphaseReactors.idle_runtime(reactor, 0.0)
+        runtime.frozen .= reactor.initially_frozen
+        MultiphaseReactors.update_mask!(runtime, reactor)
+        simulator = MultiphaseReactors.Simulator(reactor, runtime)
+        tolerances = MultiphaseReactors.absolute_tolerances(reactor, 1e-10)
+        components = 1:reactor.layout.nc
+        callbacks, stops = MultiphaseReactors.build_callbacks(simulator, 1e-8, 100 .* tolerances[components],
+            tolerances[components] ./ 1000, 100 .* tolerances[reactor.layout.solid_amount]; span = (0.0, 1000.0))
+        @test stops == [200.0, 800.0]
+        state = copy(reactor.initial)
+        MultiphaseReactors.make_consistent!(state, reactor, runtime)
+        stub = DatedStub(200.0, state, false)
+        dated = last(callbacks.discrete_callbacks)
+        @test dated.condition(stub.u, stub.t, stub)
+        dated.affect!(stub)
+        @test stub.u[proton] ≈ reactor.initial[proton] + 0.05 * acid[proton]
+        @test runtime.frozen[sodium]
+        @test stub.modified
+
+        # The same model simulated: the result is that of the model without the frozen
+        # component (no dose of soda), up to the date of that dose.
+        with_frozen = simulate(reactor, (0.0, 700.0); reltol = 1e-8)
+        reference = simulate(ReactorModel(system, model, solution(sodium_free); feeds = [Feed(water, [200.0], [1e-3])],
+                events = [Addition(200.0, acid, 0.05; name = "acid")]), (0.0, 700.0); reltol = 1e-8)
+        for t in (200.0 + 1e-6, 300.0, 700.0)
+            @test pH(aqueous_state(with_frozen, t)) ≈ pH(aqueous_state(reference, t)) atol = 1e-6
+            @test aqueous_state(with_frozen, t).water_mass ≈ aqueous_state(reference, t).water_mass rtol = 1e-7
+        end
+        @test with_frozen.element_error < 1e-8
     end
 
     @testset "saved times as a vector or as a range" begin

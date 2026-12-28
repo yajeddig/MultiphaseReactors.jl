@@ -33,14 +33,27 @@
             activation_energy = 50e3, reference_temperature = 298.15)
         @test specific_growth_rate(warm, context(0.004, 0.0)) ≈
               specific_growth_rate(plain, context(0.004, 0.0)) * arrhenius(1.0, 50e3, 298.15, T)
-        # Pirt: growth and maintenance; net growth with decay. Biomass: 3 units.
+        # Pirt: growth and maintenance; net growth with decay. Biomass: 3 units. The
+        # maintenance follows the saturation of the substrate: 0.002 / (0.001 + 0.002).
         pirt = MonodPirt([ferrous]; mu_max = 0.01, half_saturation = 1e-3, yield = 5.0,
             maintenance = 2e-4, decay = 1e-3)
         mu = specific_growth_rate(pirt, context(0.004, 0.0))
-        @test rate(BioOxidationRate(pirt, 1), context(0.004, 0.0)) ≈ (mu / 5.0 + 2e-4) * 3.0
+        @test MultiphaseReactors.maintenance_uptake(pirt, context(0.004, 0.0)) ≈ 2e-4 * 2 / 3
+        @test rate(BioOxidationRate(pirt, 1), context(0.004, 0.0)) ≈ (mu / 5.0 + 2e-4 * 2 / 3) * 3.0
         @test rate(BiomassGrowthRate(pirt, 1), context(0.004, 0.0)) ≈ (mu - 1e-3) * 3.0
         profile = BiomassProfile([0.0, 10.0], [1.0, 3.0])
-        @test rate(BioOxidationRate(pirt, profile), context(0.004, 0.0)) ≈ (mu / 5.0 + 2e-4) * 1.0
+        @test rate(BioOxidationRate(pirt, profile), context(0.004, 0.0)) ≈ (mu / 5.0 + 2e-4 * 2 / 3) * 1.0
+        # Nothing is consumed without substrate, and the maintenance of Pirt is reached
+        # far above the half-saturation. The product does not inhibit the maintenance.
+        @test rate(BioOxidationRate(pirt, 1), context(0.0, 0.1)) == 0
+        @test rate(BioOxidationRate(pirt, 1), context(-1e-12, 0.0)) == 0
+        @test MultiphaseReactors.maintenance_uptake(pirt, context(2000.0, 0.0)) ≈ 2e-4 rtol = 2e-6
+        inhibited_pirt = MonodPirt([ferrous], [ferric]; mu_max = 0.01, half_saturation = 1e-3,
+            yield = 5.0, inhibition = 0.05, maintenance = 2e-4)
+        @test MultiphaseReactors.maintenance_uptake(inhibited_pirt, context(0.004, 0.2)) ≈ 2e-4 * 2 / 3
+        # Without maintenance the rate is the one of the growth, bit for bit.
+        @test rate(BioOxidationRate(plain, 1), context(0.004, 0.0)) ===
+              specific_growth_rate(plain, context(0.004, 0.0)) / 5.0 * 3.0
         @test profile(-1.0) == 1 && profile(5.0) == 2 && profile(20.0) == 3
         @test_throws ArgumentError BiomassProfile([0.0, 0.0], [1.0, 2.0])
         @test_throws ArgumentError BiomassProfile([0.0, 1.0], [1.0, -2.0])
@@ -97,22 +110,79 @@
     end
 
     @testset "maintenance and decay" begin
-        # No growth: the biomass decays exponentially and only maintenance consumes.
-        kinetics = MonodPirt([ferrous]; mu_max = 0.0, half_saturation = 2e-3, yield = 4.0,
-            maintenance = 1e-4, decay = 2e-3)
-        solids = [biomass_solid(system; amount = 0.05)]
+        # No growth: the biomass decays exponentially and only the maintenance consumes,
+        # m_s S / (K_s + S) per unit of biomass. With X = X0 exp(-k_d t) the substrate
+        # follows an implicit solution, found here by bisection:
+        #   K_s ln(S / S0) + S - S0 = -m_s X0 (1 - exp(-k_d t)) / (k_d W)
+        # The reaction is written without water: the mass of solvent stays that of the start.
+        K, m, kd, X0 = 2e-3, 5e-4, 2e-3, 0.05
+        kinetics = MonodPirt([ferrous]; mu_max = 0.0, half_saturation = K, yield = 4.0,
+            maintenance = m, decay = kd)
+        solids = [biomass_solid(system; amount = X0)]
+        reactor = ReactorModel(system, model, initial; solids, reactions = biological_oxidation(system, solids,
+            Dict("Fe+2" => -1.0, "H+" => -1.0, "Fe+3" => 1.0), kinetics))
+        water, S0 = initial.water_mass, initial.totals[ferrous] / initial.water_mass
+        function left(t)
+            served = m * X0 * (1 - exp(-kd * t)) / (kd * water)
+            low, high = 0.0, S0
+            for _ in 1:200
+                S = (low + high) / 2
+                K * log(S / S0) + S - S0 + served > 0 ? (high = S) : (low = S)
+            end
+            return (low + high) / 2
+        end
+        duration = 1000.0
+        simulation = simulate(reactor, (0.0, duration); reltol = 1e-10, abstol = 1e-13)
+        for t in (100.0, 500.0, duration)
+            @test solid_amount(simulation, "Biomass", t) ≈ X0 * exp(-kd * t) rtol = 1e-6
+            @test extent(simulation, "biological oxidation", t) ≈ water * (S0 - left(t)) rtol = 1e-6
+        end
+        # Nearly half of the substrate is consumed, at a saturation that falls from 0.91 to
+        # 0.84: an eighth less than a maintenance that would not depend on the substrate.
+        @test 0.45 < 1 - left(duration) / S0 < 0.5
+        @test extent(simulation, "biological oxidation", duration) ≈
+              0.88 * m * X0 * (1 - exp(-kd * duration)) / kd rtol = 0.01
+        @test simulation.element_error < 1e-8
+
+        # With the oxygen of the reaction: it is counted as an input, and the element
+        # balance closes.
         reactor = ReactorModel(system, model, initial; solids,
             reactions = biological_oxidation(system, solids, oxidation, kinetics))
-        duration = 1000.0
         simulation = simulate(reactor, (0.0, duration); reltol = 1e-9, abstol = 1e-12)
-        @test solid_amount(simulation, "Biomass", duration) ≈ 0.05 * exp(-2e-3 * duration) rtol = 1e-6
-        @test extent(simulation, "biological oxidation", duration) ≈
-              1e-4 * 0.05 * (1 - exp(-2e-3 * duration)) / 2e-3 rtol = 1e-6
-        # The oxygen consumed is counted as an input: the element balance closes.
         @test simulation.element_error < 1e-8
         oxygen = findfirst(==("O"), system.elements)
         @test simulation.solution.u[end][reactor.layout.inputs[oxygen]] ≈
               0.5 * extent(simulation, "biological oxidation", duration) rtol = 1e-9
+    end
+
+    @testset "maintenance above what a feed brings" begin
+        # A substrate consumed to the end by the maintenance of an imposed biomass, then
+        # brought again by a feed at a rate below what the maintenance asks for. The
+        # substrate is frozen when it vanishes and released as a trace when the feed
+        # starts: a maintenance that did not depend on the substrate emptied that trace in
+        # 1e-11 time unit, and the integration stopped (seen on example 7). Limited by the
+        # substrate, the uptake follows what is there, and the substrate settles where the
+        # feed balances it:
+        #   D (S_in - S) = a S / (K_s + S),   a = m_s X / W
+        K, m, X, τ, start = 2e-3, 1e-2, 0.01, 500.0, 1000.0
+        water, inlet = initial.water_mass, initial.totals[ferrous] / initial.water_mass
+        D, a = 1 / τ, m * X / water
+        @test D * inlet < a
+        kinetics = MonodPirt([ferrous]; mu_max = 0.0, half_saturation = K, yield = 4.0, maintenance = m)
+        reactions = biological_oxidation(system, SolidPhase[], Dict("Fe+2" => -1.0, "H+" => -1.0, "Fe+3" => 1.0),
+            kinetics; biomass = BiomassProfile([0.0], [X]))
+        reactor = ReactorModel(system, model, initial; reactions,
+            feeds = [Feed(initial.totals ./ water, [start], [water / τ])], outflow = Outflow([start], [D]))
+        simulation = simulate(reactor, (0.0, start + 30τ); reltol = 1e-9, abstol = 1e-12)
+        @test [(e.kind, e.name) for e in simulation.events] == [(:freeze, "Fe+2"), (:release, "Fe+2")]
+        @test simulation.events[1].time < start
+        @test simulation.events[2].time == start
+        b = a + D * K - D * inlet
+        steady = (-b + sqrt(b^2 + 4 * D^2 * inlet * K)) / (2D)
+        state = aqueous_state(simulation, start + 30τ)
+        @test state.totals[ferrous] / state.water_mass ≈ steady rtol = 1e-6
+        @test steady < K
+        @test simulation.element_error < 1e-8
     end
 
     @testset "continuous reactor: substrate of a steady state, washout" begin
@@ -120,7 +190,7 @@
         # D keeps its biomass when the cells grow as fast as they leave and die:
         #   μ = D + k_d   =>   S = K_s (D + k_d) / (μ_max - D - k_d)   if μ_max > D + k_d
         # whatever the yield and the maintenance, which set the biomass per kg of water:
-        #   X = D (S_in - S) / ((D + k_d) / Y + m_s)
+        #   X = D (S_in - S) / ((D + k_d) / Y + m_s S / (K_s + S))
         # The test reaction forms no water: the mass of solvent stays that of the start.
         τ, K, Y = 100.0, 2e-3, 4.0
         D, water = 1 / τ, initial.water_mass
@@ -144,7 +214,7 @@
             S = K * (D + decay) / (0.05 - D - decay)
             @test substrate(simulation, 60τ) ≈ S rtol = 1e-6
             @test solid_amount(simulation, "Biomass", 60τ) ≈
-                  D * (inlet - S) * water / ((D + decay) / Y + maintenance) rtol = 1e-6
+                  D * (inlet - S) * water / ((D + decay) / Y + maintenance * S / (K + S)) rtol = 1e-6
             @test simulation.element_error < 1e-8
         end
         # A growth rate between D and D + k_d: a steady state without the decay, a washout

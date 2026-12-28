@@ -9,11 +9,15 @@
 Growth of a biomass on a dissolved substrate (Monod, 1949,
 doi 10.1146/annurev.mi.03.100149.002103), with inhibition by a product, limitation by
 dissolved oxygen, and the substrate uptake of Pirt (1965, doi 10.1098/rspb.1965.0069;
-growth and maintenance):
+growth and maintenance), the maintenance being limited by the substrate:
 
     μ = μ_max(T) * S / (K_s + S * (1 + P / K_i)) * C_O2 / (K_O2 + C_O2)
-    q = μ / Y + m_s                 substrate consumed per unit of biomass and of time
+    q = μ / Y + m_s * S / (K_s + S)     substrate consumed per unit of biomass and of time
     dX/dt = (μ - k_d) * X
+
+The maintenance of Pirt is a constant `m_s`: a consumption that goes on at the same rate
+when no substrate is left. It is multiplied here by the saturation of the substrate, with
+the half-saturation of the growth: `m_s` well above `K_s`, and nothing without substrate.
 
 - `substrate`, `inhibitor`: indices of the components whose totals make `S` and `P`, in
   mol per kg of water (nominal concentrations: all the species of each component).
@@ -114,11 +118,22 @@ biomass_amount(index::Int, context::RateContext) = max(context.solids[index], ze
 biomass_amount(profile::BiomassProfile, context::RateContext) = profile(ForwardDiff.value(context.time))
 
 """
+    maintenance_uptake(kinetics::MonodPirt, context) -> Real
+
+Substrate consumed for the maintenance, per unit of biomass and of time, in the solution
+described by a [`RateContext`](@ref): `m_s * S / (K_s + S)`.
+"""
+function maintenance_uptake(kinetics::MonodPirt, context::RateContext)
+    substrate = nominal_concentration(context, kinetics.substrate)
+    return kinetics.maintenance * substrate / (kinetics.half_saturation + substrate)
+end
+
+"""
     BioOxidationRate(kinetics, biomass)
 
 Rate (mol of substrate per time) of the reaction carried out by a biomass:
-`(μ / Y + m_s) * X`. `biomass` is the index of the biomass among the solids of the
-reactor, or a [`BiomassProfile`](@ref).
+`(μ / Y + m_s * S / (K_s + S)) * X`. `biomass` is the index of the biomass among the
+solids of the reactor, or a [`BiomassProfile`](@ref).
 """
 struct BioOxidationRate{B<:Union{Int,BiomassProfile}} <: RateLaw
     kinetics::MonodPirt
@@ -126,7 +141,7 @@ struct BioOxidationRate{B<:Union{Int,BiomassProfile}} <: RateLaw
 end
 
 rate(law::BioOxidationRate, context::RateContext) =
-    (specific_growth_rate(law.kinetics, context) / law.kinetics.yield + law.kinetics.maintenance) *
+    (specific_growth_rate(law.kinetics, context) / law.kinetics.yield + maintenance_uptake(law.kinetics, context)) *
     biomass_amount(law.biomass, context)
 
 """
