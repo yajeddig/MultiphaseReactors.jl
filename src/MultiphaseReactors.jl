@@ -57,6 +57,7 @@ export SolidPhase, mineral_solid, formula_solid, mineral_constants
 export MixingModel, IdealMixing, ln_activity_coefficient, smoothed_composition
 export KineticReaction, StoichiometryTerm, dissolution, precipitation, aqueous_reaction, SolidSolution
 export Feed, cumulative_feed, feed_solids, Outflow, ReactorEvent, Addition, Withdrawal, Controller
+export AgeClasses, tail_share
 export ReactorModel, reactor_rhs!, make_consistent!
 export Simulation, EventRecord, simulate, aqueous_state, solid_amount, solid_amounts, extent, IntegrationFailure
 export phase_amount, phase_composition, total_saturation, mineral_amount, unreacted_amount

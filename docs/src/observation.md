@@ -186,7 +186,7 @@ Two points of method:
 - If the threshold is not reached at the end `t_end` of the simulation, where the
   fraction is `alpha_end`, the operator returns `t_end * (threshold / alpha_end)^(1/4)`:
   the fraction starts as the fourth power of time at constant supersaturation (see
-  [Reactor model](reactor.md), "Precipitation: two laws"). The value joins `t_end`
+  [Rate laws](rate_laws.md), "Precipitation: two laws"). The value joins `t_end`
   when the threshold is just reached, which keeps the objective of a calibration
   continuous; it is an extrapolation, to be avoided by a simulation that lasts long
   enough. When nothing has formed at the end there is no induction time: the

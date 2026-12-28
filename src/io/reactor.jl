@@ -7,7 +7,8 @@
 const REACTOR_KEYS = ("volume", "solid_load", "feeds", "outflow", "withdrawals")
 const FEED_KEYS = ("name", "reagent", "stream", "solids", "trigger", "cohorts")
 const STREAM_KEYS = ("solution", "solids")
-const COHORT_KEYS = ("count", "window")
+const COHORT_KEYS = ("count", "window", "solids")
+const SOLID_COHORT_KEYS = ("count", "window")
 const OUTFLOW_KEYS = ("rate", "times", "rates", "follows")
 const DATED_TRIGGER_KEYS = ("type", "times", "amount")
 const CONTINUOUS_TRIGGER_KEYS = ("type", "rate", "residence_time", "from", "until")
@@ -488,8 +489,9 @@ end
 
 # What the reading of the feeds needs beyond the chemical system: the reactor section, the
 # solids of the model, the names of those of the charge (declared in the `solids` section
-# and present at the start), the water (kg) of the initial solution, and the continuous
-# pulps read so far, by name (`outflow: {follows}`).
+# and present at the start), the water (kg) of the initial solution, the continuous pulps
+# read so far, by name (`outflow: {follows}`), and the age classes of the solids that the
+# feeds read so far bring (`nothing`: one population).
 struct FeedReading
     config::ModelConfig
     reactor::AbstractDict
@@ -497,6 +499,7 @@ struct FeedReading
     charge::Vector{String}
     water::Float64
     streams::Dict{String,Feed}
+    cohorts::Dict{String,Union{Nothing,AgeClasses}}
 end
 
 mapping(entry, context) = entry isa AbstractDict ? entry :
@@ -540,17 +543,50 @@ function parse_stream(reading::FeedReading, entry, context)
     return state.totals ./ state.water_mass, brought
 end
 
-# The solids that a feed brings join one population per solid. Age classes, one per window
-# of feeding, are not available yet: the key is read so that a file written for them is
-# refused rather than run as one population.
-function check_cohorts(entry::AbstractDict, context)
-    cohorts = option(entry, "cohorts", nothing)
-    cohorts === nothing && return nothing
-    cohorts = mapping(cohorts, context * ", cohorts")
-    known_keys(cohorts, COHORT_KEYS, context * ", cohorts")
-    (haskey(cohorts, "window") || Float64(option(cohorts, "count", 1)) != 1) && throw(ArgumentError(
-        "$context: age classes are not available yet. The solids that a feed brings join one " *
-        "population per solid, `cohorts: {count: 1}`"))
+# Age classes asked for by `{count, window}`: `nothing` for one population (`count: 1`,
+# the default).
+function parse_age_classes(entry, context)
+    count = option(entry, "count", 1)
+    (count isa Real && isinteger(count) && count >= 1) || throw(ArgumentError(
+        "$context: `count` is a whole number of classes, one at least"))
+    if count == 1
+        haskey(entry, "window") && throw(ArgumentError(
+            "$context: a `window` goes with two classes at least (`count`)"))
+        return nothing
+    end
+    haskey(entry, "window") || throw(ArgumentError(
+        "$context: age classes need a `window`, the time during which a class receives"))
+    return AgeClasses(Int(count), Float64(entry["window"]))
+end
+
+# Age classes of the solids that a feed brings (`cohorts`). `count` and `window` apply to
+# the solids of the feed whose particles a reaction consumes; `solids` gives other values
+# to some of them, by name. A solid that two feeds bring has the same classes in both.
+function parse_cohorts!(reading::FeedReading, reactions, entry::AbstractDict, brought, context)
+    context *= ", cohorts"
+    cohorts = mapping(option(entry, "cohorts", Dict{String,Any}()), context)
+    known_keys(cohorts, COHORT_KEYS, context)
+    common = parse_age_classes(cohorts, context)
+    named = mapping(option(cohorts, "solids", Dict{String,Any}()), context * ", solids")
+    names = [reading.solids[s].name for (s, _) in brought]
+    for name in keys(named)
+        string(name) in names || throw(ArgumentError("$context: the feed does not bring \"$name\""))
+    end
+    for (s, _) in brought
+        solid = reading.solids[s]
+        ages = if haskey(named, solid.name)
+            own = mapping(named[solid.name], context * ", solid \"$(solid.name)\"")
+            known_keys(own, SOLID_COHORT_KEYS, context * ", solid \"$(solid.name)\"")
+            parse_age_classes(own, context * ", solid \"$(solid.name)\"")
+        else
+            consumed = is_geometric(solid.surface) &&
+                       any(r -> any(p -> first(p) == s && last(p) < 0, r.solids), reactions)
+            consumed ? common : nothing
+        end
+        haskey(reading.cohorts, solid.name) && reading.cohorts[solid.name] !== ages && throw(ArgumentError(
+            "$context: another feed brings \"$(solid.name)\" with other age classes"))
+        reading.cohorts[solid.name] = ages
+    end
     return nothing
 end
 
@@ -588,7 +624,6 @@ function parse_feed!(feeds, events, reactions, reading::FeedReading, entry::Abst
     reagent = haskey(entry, "reagent")
     reagent && haskey(entry, "cohorts") && throw(ArgumentError(
         "$context: `cohorts` goes with a feed that brings solids"))
-    check_cohorts(entry, context)
     composition, named = if reagent
         formula_components(system, string(entry["reagent"])), Pair{String,Float64}[]
     elseif haskey(entry, "stream")
@@ -597,6 +632,7 @@ function parse_feed!(feeds, events, reactions, reading::FeedReading, entry::Abst
         zeros(length(system.components)), parse_fed_solids(reading, entry["solids"], context; per_water = false)
     end
     brought = feed_solids(reading.solids, named)
+    reagent || parse_cohorts!(reading, reactions, entry, brought, context)
     reagent || kind in ("dated", "continuous") || throw(ArgumentError(
         "$context: a pulp or a dose of solid takes a trigger of type `dated` or `continuous`"))
     haskey(entry, "solids") && kind != "dated" && throw(ArgumentError(
@@ -749,9 +785,12 @@ A feed has a `name`, a `trigger` and what it brings, one of:
 | `continuous` | `rate` in units of the feed per unit of time or, for a pulp, `residence_time`: the pulp brings the water of the initial solution once per residence time. Optional `from` and `until` |
 | `curve` | `times`, `amounts`: a measured cumulative amount (a reagent) |
 
-The particles that a feed brings are intact and join those of the same solid: one
-population per solid (`cohorts: {count: 1}`, the default and the only value available).
-One litre of pulp is taken as one kg of water. `outflow` is `{rate}` (fraction of the
+The particles that a feed brings are intact. By default they join those of the same
+solid: one population per solid (`cohorts: {count: 1}`). `cohorts: {count, window}` gives
+age classes ([`AgeClasses`](@ref)) to the solids of the feed whose particles a reaction
+consumes: `count` classes, each of which receives during one `window` of time. `cohorts:
+{solids: {name: {count, window}}}` gives other values to some solids of the feed, `{count:
+1}` for one population. One litre of pulp is taken as one kg of water. `outflow` is `{rate}` (fraction of the
 content per unit of time), `{times, rates}` (piecewise constant, for a change of
 operating mode) or `{follows: name}`: the rate that holds the water of the reactor under
 the continuous pulp `name`, over the same interval.
@@ -866,7 +905,8 @@ function ReactorModel(config::ModelConfig)
 
     feeds = Feed[]
     events = ReactorEvent[]
-    reading = FeedReading(config, reactor, solids, charge, initial.water_mass, Dict{String,Feed}())
+    reading = FeedReading(config, reactor, solids, charge, initial.water_mass, Dict{String,Feed}(),
+        Dict{String,Union{Nothing,AgeClasses}}())
     for entry in option(reactor, "feeds", Any[])
         parse_feed!(feeds, events, reactions, reading, entry)
     end
@@ -875,8 +915,11 @@ function ReactorModel(config::ModelConfig)
             Float64(required(entry, "fraction", "withdrawal"))))
     end
     outflow = haskey(reactor, "outflow") ? parse_outflow(reading, reactor["outflow"]) : nothing
+    # In the order of the solids: the solids of the classes follow it in the model.
+    cohorts = Pair{String,AgeClasses}[solid.name => reading.cohorts[solid.name] for solid in solids
+                                      if get(reading.cohorts, solid.name, nothing) !== nothing]
     return ReactorModel(system, config.model, initial; solids, reactions,
-        solid_solutions = phases, feeds, outflow, events)
+        solid_solutions = phases, feeds, outflow, events, cohorts)
 end
 
 """

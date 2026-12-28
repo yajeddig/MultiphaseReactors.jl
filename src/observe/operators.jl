@@ -241,8 +241,9 @@ function observe(operator::ResidueYield, simulation::Simulation, t::Real)
     model = simulation.model
     L = model.layout
     u = simulation.solution(t)
+    # A solid that has age classes is named as a whole.
     chosen = isempty(operator.solids) ? eachindex(model.solids) :
-             [solid_index(model.solids, name) for name in operator.solids]
+             reduce(vcat, [solid_parts(model, solid_index(model.solids, name)) for name in operator.solids])
     held = intact = 0.0
     for s in chosen
         content = model.solids[s].elements[operator.element]

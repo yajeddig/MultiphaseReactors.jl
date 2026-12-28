@@ -1,0 +1,8 @@
+# Example 7 with age classes, sensitivity to the state at day 0: the reactor is fed
+# continuously during one residence time before day 0, instead of ten. See README.md.
+extends: config_age_classes.yaml
+
+reactor:
+  feeds:
+    - name: slurry
+      trigger: {from: -3.291667}

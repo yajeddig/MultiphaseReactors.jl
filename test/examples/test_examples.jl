@@ -98,6 +98,55 @@ result(sandbox::Module, name::Symbol) = Base.invokelatest(getglobal, sandbox, na
             end
         end
     end
+    # Example 7 with age classes. Its trials are not simulated by the tests (up to a minute
+    # and a half each): their files are read and their models are built. What the classes
+    # compute is checked against a quadrature in test/reactor/test_age_classes.jl.
+    @testset "07_makinen_minipilot: files of the age classes" begin
+        directory = joinpath(examples, "07_makinen_minipilot")
+        Logging.with_logger(Logging.NullLogger()) do
+            slurry(config) = only(f for f in config.raw["reactor"]["feeds"] if f["name"] == "slurry")
+            for (file, parent) in (("config_age_classes.yaml", "config.yaml"), ("config_age_classes_1tau.yaml", "config_1tau.yaml"))
+                config, reference = load_config(joinpath(directory, file)), load_config(joinpath(directory, parent))
+                # The file differs from the one with one population by the classes of the pulp.
+                @test all(key -> key == "reactor" || config.raw[key] == reference.raw[key], keys(reference.raw))
+                @test config.raw["reactor"]["outflow"] == reference.raw["reactor"]["outflow"]
+                @test all(key -> key == "cohorts" || slurry(config)[key] == slurry(reference)[key], keys(slurry(reference)))
+                @test slurry(reference)["cohorts"] == Dict("count" => 1)
+                model, single = ReactorModel(config), ReactorModel(reference)
+                # Eight classes for the four sulfides, the carbonates in one population; the
+                # window of the pyrite is five times that of the others.
+                @test [(model.solids[ring.solid].name, length(ring.classes), ring.window) for ring in model.rings] ==
+                      [("Pyrite", 8, 1.64583335), ("Sphalerite", 8, 0.32916667), ("Pyrrhotite", 8, 0.32916667), ("Pentlandites", 8, 0.32916667)]
+                @test length(model.initial) == length(single.initial) + 4 * (3 * 8 + 1)
+                @test model.parameter_names == single.parameter_names
+                # The charge is in the solids themselves, and the classes start empty.
+                amounts = model.initial[model.layout.solid_amount]
+                @test amounts[1:length(single.solids)] == single.initial[single.layout.solid_amount]
+                @test all(iszero, amounts[length(single.solids)+1:end])
+            end
+            available = try
+                isdir(observations_path(load_config(joinpath(directory, "config.yaml"))))
+            catch
+                false
+            end
+            if available
+                campaign = load_campaign(joinpath(directory, "campaign_age_classes.yaml"))
+                reference = load_campaign(joinpath(directory, "campaign.yaml"))
+                @test [t.name for t in campaign.trials] == ["steady", "steady_classes", "1tau", "1tau_classes"]
+                description(c) = [(p.name, p.lower, p.upper, p.log, p.prior) for p in c.parameters]
+                @test description(campaign) == description(reference)
+                links(c, i) = [[(path, offset, factor) for (trial, path, offset, factor) in list if trial == i] for list in c.links]
+                @test all(i -> links(campaign, i) == links(reference, 1), 1:4)
+                # The trials with one population are those of campaign.yaml.
+                for (name, i) in (("steady", 1), ("1tau", 3))
+                    trial = only(t for t in reference.trials if t.name == name).problem
+                    @test campaign.trials[i].problem.config.raw == trial.config.raw
+                    @test campaign.trials[i].problem.tspan == trial.tspan && campaign.trials[i].problem.options == trial.options
+                    @test campaign.trials[i+1].problem.tspan == trial.tspan
+                end
+            end
+        end
+    end
     @full_testset "03_hubau_abiotic_leaching" begin
         directory = joinpath(examples, "03_hubau_abiotic_leaching")
         # The measured data are not part of the package: the example is run only when

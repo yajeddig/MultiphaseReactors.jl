@@ -518,9 +518,9 @@ function observe_state(operator::TotalConcentration, model::ReactorModel, u)
     return operator.offset + operator.scale * (operator.extensive ? total : total / exp(u[model.layout.water]))
 end
 observe_state(operator::SolidAmount, model::ReactorModel, u) = operator.offset + operator.scale *
-    u[model.layout.solid_amount[solid_index(model.solids, operator.solid)]]
+    solid_total(model, u, solid_index(model.solids, operator.solid))
 observe_state(operator::SolidConversion, model::ReactorModel, u) = operator.scale *
-    (1 - u[model.layout.solid_amount[solid_index(model.solids, operator.solid)]] /
+    (1 - solid_total(model, u, solid_index(model.solids, operator.solid)) /
          model.solids[solid_index(model.solids, operator.solid)].initial)
 
 # Residuals differentiated by ForwardDiff: the calibrated parameters are stoichiometric.

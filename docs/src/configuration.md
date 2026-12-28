@@ -182,10 +182,32 @@ reactor:
 
 The particles that a feed brings are intact and join those of the same solid: one
 population per solid, at the size of the mean volume of its particles (see
-[Solids brought by a feed](@ref)). `cohorts: {count: 1}` says so, and is the only value
-accepted: age classes (`count` above one, `window`) are refused as not available yet. A
+[Solids brought by a feed](@ref)). `cohorts: {count: 1}` says so, and is the default. A
 solid absent at the start that a feed brings by name takes its reference amount from the
 feed: what the reactor would hold once filled with the pulp, or the dose.
+
+With a `count` above one and a `window`, the solids of the feed take [Age classes](@ref):
+`count` classes, each for what the feed brings during one `window`, in the unit of time
+of the file.
+
+```yaml
+      cohorts:
+        count: 8
+        window: 0.33
+        solids:
+          Pyrite: {count: 8, window: 1.65}      # a slow solid: longer windows
+          Carbonates: {count: 1}                 # one population
+```
+
+| Key of `cohorts` | Meaning |
+|---|---|
+| `count` | Number of classes; 1 (default): one population |
+| `window` | Time during which a class receives; required with a `count` above one, refused with one class |
+| `solids` | Other `count` and `window` for some solids of the feed, by name |
+
+`count` and `window` apply to the solids of the feed whose particles a reaction consumes
+and whose surface follows their size; the other solids of the feed stay one population,
+unless `solids` names them. Two feeds that bring the same solid give it the same classes.
 
 | `outflow` | Withdrawal of the suspension |
 |---|---|

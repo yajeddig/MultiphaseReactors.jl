@@ -24,9 +24,12 @@ calibrated on batch tests predict a continuous regime and the batch that follows
 | `campaign.yaml` | The five trials and the nine parameters of example 5, with their targets |
 | `run.jl` | Simulates the trials with three sets of parameters of example 5, prints the tables below, writes `results.csv` |
 | `plot.py` | `minipilot.png` from `results.csv` (needs matplotlib) |
+| `config_age_classes.yaml`, `config_age_classes_1tau.yaml` | The base case and the trial `1tau` with age classes for the solids of the pulp |
+| `campaign_age_classes.yaml`, `age_classes.jl` | These two trials with one population and with age classes, for two sets of parameters: tables of the section "With age classes", `results_age_classes.csv` |
 
 ```
 julia --project=. examples/07_makinen_minipilot/run.jl
+julia --project=. examples/07_makinen_minipilot/age_classes.jl      # three to four minutes
 ```
 
 ## Data
@@ -77,7 +80,7 @@ for one litre of reactor taken as one kg of water. What is assumed is marked.
 | Withdrawal | The suspension as it is in the reactor, at the flow of the feed; none after day 7 | Outlet not described in the article; inlet and outlet flows equal (caption of Fig. 4) |
 | Biomass | The law of example 5: Monod growth on the nominal ferrous iron, without decay and without maintenance. The cells leave with the suspension | As in example 5, where no biomass is measured |
 | State at day 0 | The steady state of the model: the reactor is fed during ten residence times before day 0 | **Assumed**: the article does not describe the reactor at day 0. Sensitivity below |
-| Solids fed | The particles fed join those of the same mineral in the reactor: one population per mineral, at the size of the mean volume of its particles | Limit of the package: at steady state the conversion is overestimated, by 0.4 point at a conversion of 30 % and by 4 to 6 points above 65 % (`docs/src/reactor.md`) |
+| Solids fed | The particles fed join those of the same mineral in the reactor: one population per mineral, at the size of the mean volume of its particles | Limit of the package: at steady state the conversion is overestimated, by 0.4 point at a conversion of 30 % and by 4 to 6 points above 65 % (`docs/src/feeds.md`) |
 | pH | Acid above 1.6, base below 1.5, two continuous regulations as in example 5 | The additions, made by hand, are not published |
 | Oxygen | Not a variable: it does not limit the oxidation | **Assumed**. The air flow per litre is half that of the 1 L reactors (0.5 against 1 L/min per litre) |
 | Carbon | Not a variable: it does not limit the growth | **Assumed**. The tailings hold 1.2 % of calcite, against the 2 % of carbonates recommended as a source of carbon (section 4) |
@@ -308,9 +311,10 @@ This is not a validation of that set:
   left after ten residence times, so the base case does not depend on it; the trials
   `1tau` and `2tau` do, and their plateau is higher for that reason;
 - its growth rate is not identified by its calibration;
-- with each particle at its own age, the zinc of the plateau would be 87.2 % instead of
-  92.6 % (quadrature at constant conditions, `docs/src/reactor.md`), still within the
-  limit; the pyrite, dissolved at 17 %, is not concerned (0.1 point).
+- with each particle at its own age, the zinc of the plateau is 87.8 % instead of
+  92.6 % (section "With age classes"; the quadrature at constant conditions of
+  `docs/src/feeds.md` gave 87.2 %), still within the limit; the pyrite, dissolved at
+  17 %, is hardly concerned (0.15 point).
 
 What it shows is narrower: with a growth rate above the dilution rate and a ferrous
 iron of a steady state near 1 mmol/kg, the same model holds a plateau near the measured
@@ -379,6 +383,144 @@ verdict.
 - **Drift.** The base case is a steady state (less than 0.2 point of cobalt per
   residence time); the measured cobalt yield still loses 5.5 points in seven days.
 
+### With age classes
+
+`run.jl` keeps one population per solid: the particles that the pulp brings join those
+of the reactor, all at the size of their mean volume. `age_classes.jl` simulates the
+base case and the trial `1tau` again with age classes (`config_age_classes.yaml`), which
+follow the particles by the window of feeding in which they came, for the set at 50 g/L
+and for the main set. Nothing else changes.
+
+| Solid | Classes | Window | Why |
+|---|---|---|---|
+| Sphalerite, pyrrhotite, pentlandites | 8 | 0.329 day, a tenth of the residence time | Seven windows cover the time that consumes a particle of sphalerite on the plateau of the set at 50 g/L (1.4 day) |
+| Pyrite | 8 | 1.646 day, half the residence time | Slow: its classes cover four residence times |
+| Carbonates | One population | | Consumed in an hour |
+
+**The verdicts above are those of the model with one population, whose criterion was
+written before it was computed. They are not computed again here.**
+
+Bias of the single population, mineral by mineral: conversion with one population less
+conversion with age classes. The plateau is the mean of days 0 to 7.
+
+| Set | Trial | Mineral | Plateau, one population (%) | Age classes (%) | Bias (points) | Largest bias, days 0 to 14 (points) |
+|---|---|---|---|---|---|---|
+| 50 g/L | base case | Sphalerite | 94.90 | 89.98 | 4.92 | 4.93 |
+| 50 g/L | base case | Pyrrhotite | 99.62 | 98.56 | 1.06 | 1.38 |
+| 50 g/L | base case | Pentlandites | 99.68 | 98.75 | 0.93 | 1.24 |
+| 50 g/L | base case | Pyrite | 16.64 | 16.48 | 0.15 | 0.49 |
+| 50 g/L | `1tau` | Sphalerite | 97.64 | 94.46 | 3.17 | 3.98 |
+| 50 g/L | `1tau` | Pyrrhotite | 99.83 | 99.22 | 0.61 | 0.98 |
+| 50 g/L | `1tau` | Pentlandites | 99.85 | 99.28 | 0.57 | 0.91 |
+| 50 g/L | `1tau` | Pyrite | 35.83 | 35.75 | 0.07 | 0.60 |
+| Main | base case | The four minerals | 0.03 to 0.19 | 0.03 to 0.19 | 0.01 at most | 0.02 |
+| Main | `1tau` | Sphalerite | 72.69 | 69.23 | 3.47 | 4.26 |
+| Main | `1tau` | Pyrrhotite | 94.36 | 90.76 | 3.60 | 5.30 |
+| Main | `1tau` | Pentlandites | 95.05 | 91.62 | 3.43 | 5.29 |
+| Main | `1tau` | Pyrite | 17.03 | 17.14 | -0.10 | 0.12 |
+
+Yields from the leachate and potential:
+
+| Set | Trial | Quantity | Measured plateau | Plateau, one population | Age classes | Difference | Difference at day 14 |
+|---|---|---|---|---|---|---|---|
+| 50 g/L | base case | Co (%) | 31.3 | 20.27 | 20.09 | -0.18 | -0.46 |
+| 50 g/L | base case | Ni (%) | 25.8 | 20.32 | 20.14 | -0.19 | -0.30 |
+| 50 g/L | base case | Zn (%) | 95.9 | 92.61 | 87.82 | -4.80 | 0.01 |
+| 50 g/L | base case | Potential (mV) | 810 | 787.0 | 787.0 | -0.1 | -0.2 |
+| 50 g/L | `1tau` | Co (%) | 31.3 | 38.59 | 38.49 | -0.09 | -0.56 |
+| 50 g/L | `1tau` | Ni (%) | 25.8 | 32.43 | 32.33 | -0.10 | -0.37 |
+| 50 g/L | `1tau` | Zn (%) | 95.9 | 95.27 | 92.18 | -3.09 | 0.01 |
+| 50 g/L | `1tau` | Potential (mV) | 810 | 811.7 | 812.0 | 0.4 | -0.2 |
+| Main | base case | Co, Ni, Zn (%) | | 0.03 to 0.05 | 0.03 to 0.05 | 0.00 | 0.00 |
+| Main | base case | Potential (mV) | 810 | 388.1 | 388.1 | 0.0 | -0.1 |
+| Main | `1tau` | Co (%) | 31.3 | 19.16 | 19.17 | 0.01 | 0.02 |
+| Main | `1tau` | Ni (%) | 25.8 | 21.53 | 21.32 | -0.21 | 0.02 |
+| Main | `1tau` | Zn (%) | 95.9 | 70.98 | 67.60 | -3.38 | -1.17 |
+| Main | `1tau` | Potential (mV) | 810 | 690.6 | 693.4 | 2.9 | -0.2 |
+
+What the classes change:
+
+- **Zinc.** With the set at 50 g/L the zinc of the plateau goes from 92.6 to 87.8 %: 8.1
+  points below the measured 95.9 instead of 3.3. The single population flattered that
+  set on zinc, by the 4.9 points of the sphalerite. The conversion of the sphalerite with
+  age classes, 89.98 %, is the one that the quadrature at constant conditions of
+  `docs/src/feeds.md` gives for the conversion of one population (90.01 %, `a` = 2.3).
+- **Cobalt and nickel** move by 0.2 point on the plateau and by 0.3 to 0.6 point at the
+  end of the test: they are mostly in the pyrite, of which a sixth is dissolved on the
+  plateau.
+- **Pyrrhotite and pentlandites** lose about one point. Their particles are consumed in
+  about a quarter of a day (conversion of 99.6 % with one population, `a` of 14 and 15),
+  less than the window: within a class the particles of a window are again one
+  population. The same quadrature gives 98.2 and 98.4 %, so about 0.4 point of their
+  bias remains. Shorter windows would reduce it, with as many more dates at which
+  classes turn.
+- **Pyrite**: 0.15 point on the plateau, 0.5 to 0.6 point at the end of the batch phase
+  with the set at 50 g/L.
+- **Main set.** In the base case nothing is leached, with or without classes. In the
+  trial `1tau`, where the reactor still leaches while its biomass is washed out, the
+  zinc of the plateau goes from 71.0 to 67.6 %.
+
+Share of each mineral that is outside its classes, at days 0, 7 and 14
+([`tail_share`](../../docs/src/feeds.md)): the charge of the start and the particles
+that left the classes before they were consumed.
+
+| Set | Trial | Sphalerite | Pyrrhotite, pentlandites | Pyrite |
+|---|---|---|---|---|
+| 50 g/L | base case | 0.000 | 0.000 | 0.007, 0.012, 0.015 |
+| 50 g/L | `1tau` | 0.000 | 0.000 | 0.000 |
+| Main | base case | 0.449, 0.483, 0.534 | 0.447, 0.483, 0.534 | 0.018, 0.027, 0.044 |
+| Main | `1tau` | 0.000, 0.168, 0.001 | 0.000 | 0.113, 0.008, 0.008 |
+
+With the set at 50 g/L the three fast sulfides are consumed within their classes, and
+about 1 % of the pyrite is outside its own. In the base case of the main set nothing is
+consumed: the particles older than the eight windows of the fast sulfides, half of
+them, are outside the classes, and it does not matter since they are intact.
+
+**Cost.** One thread, Julia 1.10, compilation left out, on a 2.1 GHz processor; each
+trial timed alone. The whole script takes 3 min 22 s.
+
+| Set | Trial | Unknowns | Dates at which classes turn | Steps accepted | Steps rejected | Time (s) |
+|---|---|---|---|---|---|---|
+| 50 g/L | base case, one population | 158 | | 1038 | 235 | 4.4 |
+| 50 g/L | base case, age classes | 258 | 123 | 6052 | 2615 | 96.0 |
+| 50 g/L | `1tau`, one population | 158 | | 938 | 227 | 4.3 |
+| 50 g/L | `1tau`, age classes | 258 | 33 | 2589 | 1083 | 29.9 |
+| Main | base case, one population | 158 | | 822 | 196 | 3.9 |
+| Main | base case, age classes | 258 | 123 | 1815 | 691 | 21.8 |
+| Main | `1tau`, one population | 158 | | 768 | 196 | 4.3 |
+| Main | `1tau`, age classes | 258 | 33 | 1751 | 699 | 26.3 |
+
+A step costs two to three times more (the Jacobian is dense). Each date at which
+classes turn adds about forty steps in the base case of the set at 50 g/L, where the
+classes of the fast sulfides are consumed one after the other, and eight in that of the
+main set, where none is. The trials with age classes are not run by the tests of the
+package, which read their files and build their models.
+
+**A reduced setting.** A mineral whose bias stays under half a point can be left as one
+population. Here it is the pyrite, in the continuous phase (0.15 point at most on the
+plateau; 0.5 to 0.6 point at the end of the batch phase):
+
+```yaml
+      cohorts:
+        count: 8
+        window: 0.32916667
+        solids:
+          Pyrite: {count: 1}
+          Carbonates: {count: 1}
+```
+
+The base case of the set at 50 g/L then has 233 unknowns and takes 68 s instead of 96 s
+(measured once; `age_classes.jl` does not run it). At day 7 the zinc is the same to 0.03
+point (87.83 % against 87.79 %) and the pyrite dissolved is 16.50 % against 16.41 %. The
+sphalerite, the pyrrhotite and the pentlandites are above half a point and keep their
+classes.
+
+**Tolerance of one trial.** The trial `1tau` with age classes runs at a relative
+tolerance of 5e-5, the others at 1e-4. At 1e-4 its integration stops with the main set,
+at day -16.7 of the start-up batch, when a component present as a trace is released;
+the classes are still empty at that date. From 8e-5 to 1e-5 it goes through and the
+yields are the same to a thousandth of a point.
+
 ### Limits
 
 - The start-up (20 days of batch, the tailings charged at once) and the state at day 0
@@ -388,8 +530,9 @@ verdict.
   recommend.
 - The feed of the model carries no cell and no acid. The tailings were not sterilised:
   a feed that carries cells would reduce the washout of the main set.
-- One population per mineral: the conversion of a mineral leached above 65 % in the
-  continuous phase is overestimated by 4 to 6 points. Age classes are the next step.
+- One population per mineral in `run.jl`: the conversion of a mineral leached above
+  65 % in the continuous phase is overestimated, by 4.9 points for the sphalerite of the
+  set at 50 g/L (section "With age classes").
 - The warnings of example 5 hold: rate law of the pyrite below its domain of
   temperature, ionic strength at the limit of the activity model (1.7 mol/kg at most,
   in the start-up batch of the set at 50 g/L).

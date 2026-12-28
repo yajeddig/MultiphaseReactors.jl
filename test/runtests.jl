@@ -79,6 +79,7 @@ try
         include("reactor/test_parameters.jl")
         include("reactor/test_biology.jl")
         include("reactor/test_solid_feed.jl")
+        include("reactor/test_age_classes.jl")
     end
     @testset "io" begin
         include("io/test_config.jl")

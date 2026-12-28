@@ -618,9 +618,10 @@ to `times[i+1]`, and the rate is zero before `times[1]`.
 `solids` lists the solids that the feed brings, `index of the solid => mol per unit of
 feed` (see [`feed_solids`](@ref)). The particles brought are intact and join those of
 the solid in the reactor: the solid stays one population of particles, all of the size
-that their mean volume gives (see the reactor page of the documentation for what this
-approximation costs). A solid that a feed brings and that is absent at the start needs a
-`reference` amount (see [`mineral_solid`](@ref)).
+that their mean volume gives (see the page on feeds and events of the documentation for
+what this approximation costs), unless the model gives it age classes
+([`AgeClasses`](@ref)). A solid that a feed brings and that is absent at the start needs
+a `reference` amount (see [`mineral_solid`](@ref)).
 
 [`cumulative_feed`](@ref) builds a feed from a measured cumulative amount.
 """
@@ -696,7 +697,8 @@ Addition of `amount` units of a reagent, of a solution or of a pulp at a given t
 `composition` is the amount of each component per unit (per mole of a reagent), and
 `solids` lists the solids brought, `index of the solid => mol per unit` (see
 [`feed_solids`](@ref)): a dose of solid has a `composition` of zeros. The particles
-brought are intact and join those of the solid in the reactor, as for a [`Feed`](@ref).
+brought are intact and join those of the solid in the reactor, or the age class of the
+solid that receives at that time, as for a [`Feed`](@ref).
 """
 struct Addition <: ReactorEvent
     name::String
@@ -751,6 +753,50 @@ struct Controller <: ReactorEvent
     end
 end
 
+"""
+    AgeClasses(count, window)
+
+Age classes of a solid that a feed or an addition brings (keyword `cohorts` of
+[`ReactorModel`](@ref)): `count` classes, two at least, each of which receives what is
+brought during one `window` of time.
+
+The classes form a ring. The particles brought go to one class during a window; at the
+end of the window the oldest class of the ring leaves it and receives in its turn. What
+it held, particles aged between `count - 1` and `count` windows, joins the particles of
+the solid itself, which also holds those present at the start. Each class is one
+population of particles, all of the size that their mean volume gives: the approximation
+of the single population of a [`Feed`](@ref) then bears on ages that differ by one window
+at most, and on the particles that have left the ring.
+
+A window short compared with the time a particle takes to be consumed, and a ring
+(`count * window`) that covers this time or a few residence times, bring the result close
+to that of particles that each have their own age ([`tail_share`](@ref) tells how much of
+the solid has left the ring). Each class adds a solid to the model, with the reactions that
+consume it.
+"""
+struct AgeClasses
+    count::Int
+    window::Float64
+    function AgeClasses(count::Integer, window::Real)
+        count >= 2 || throw(ArgumentError(
+            "age classes: two classes at least (one population per solid takes no age class)"))
+        window > 0 && isfinite(window) || throw(ArgumentError(
+            "age classes: the window must be positive and finite"))
+        return new(count, window)
+    end
+end
+
+# Age classes of a solid in a model: the solid itself, which holds the particles present
+# at the start and those that have left the ring, the solids of the ring, the window, and
+# the position in the state of the relative number of the particles consumed (they stay
+# counted in what the solid would hold had it not reacted).
+struct ClassRing
+    solid::Int
+    classes::Vector{Int}
+    window::Float64
+    consumed::Int
+end
+
 # Positions of the variables in the state vector.
 struct StateLayout
     nc::Int
@@ -768,14 +814,20 @@ const TRACE_MOLALITY = 1e-12
 
 """
     ReactorModel(system, model, initial; solids = [], reactions = [], feeds = [],
-                 outflow = nothing, events = [])
+                 outflow = nothing, events = [], cohorts = [])
 
 Stirred reactor: an aqueous solution at equilibrium, solids, kinetic reactions, feeds and
 withdrawals. `initial` is the [`AqueousState`](@ref) of the solution at the start, which
 also sets the temperature.
 
+`cohorts` gives age classes to solids that a feed or an addition brings, as `name of the
+solid => AgeClasses(count, window)` pairs ([`AgeClasses`](@ref)). The model then holds
+one more solid per class, named `"<solid>, age class <k>"` and made of the same mineral,
+and a copy of each reaction that consumes the solid, named in the same way, with the
+same law and the same parameters. Without it, a solid is one population of particles.
+
 # State
-    [ b | solids | extents | inputs | ln m | ln W ]
+    [ b | solids | extents | inputs | particles consumed | ln m | ln W ]
 
 - `b`: mol of each component in solution.
 - solids: the amount of each solid in mol, and its relative number of particles (which
@@ -784,6 +836,8 @@ also sets the temperature.
 - extents: cumulative extent of each reaction, mol.
 - inputs: net amount of each element brought into the reactor since the start, used by
   the conservation check.
+- particles consumed: for each solid that has age classes, the relative number of its
+  particles that are consumed and still counted in what it would hold had it not reacted.
 - `ln m`, `ln W`: algebraic unknowns of the speciation.
 
 # Components absent at the start
@@ -812,6 +866,9 @@ struct ReactorModel{E<:SpeciationEquations}
     component_elements::Matrix{Float64}     # elements x components
     initially_frozen::Vector{Bool}
     aqueous_position::Vector{Int}           # position of each aqueous species among the solutes
+    rings::Vector{ClassRing}                # age classes of the solids that have some
+    ring_of::Vector{Int}                    # ring of each solid, the solid itself or a class (0: none)
+    copies::Vector{Vector{Int}}             # copies of each reaction for the age classes of its solid
 end
 
 function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::AqueousState;
@@ -819,7 +876,8 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
     reactions::Vector{KineticReaction} = KineticReaction[],
     solid_solutions::AbstractVector{<:SolidSolution} = SolidSolution[],
     feeds::Vector{Feed} = Feed[], outflow::Union{Nothing,Outflow} = nothing,
-    events::AbstractVector{<:ReactorEvent} = ReactorEvent[])
+    events::AbstractVector{<:ReactorEvent} = ReactorEvent[],
+    cohorts::AbstractVector{<:Pair{<:AbstractString,AgeClasses}} = Pair{String,AgeClasses}[])
 
     nc = length(system.components)
     allunique(s.name for s in solids) || throw(ArgumentError("duplicate solid names"))
@@ -862,6 +920,9 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
                                 "can only be consumed by the reaction carried by its surface"))
     end
     check_fed_solids(solids, reactions, solid_solutions, feeds, events)
+    # Age classes: one more solid per class, with a copy of the reactions that consume the
+    # solid. They come after the solids and the reactions given: no index changes.
+    solids, reactions, classes, copies = age_class_solids(solids, reactions, cohorts, feeds, events)
 
     # Components absent at the start: a trace if something can produce them.
     totals = copy(initial.totals)
@@ -892,6 +953,15 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
     position += length(reactions)
     inputs = position+1:position+ne
     position += ne
+    # Relative number of the particles consumed, for each solid that has age classes.
+    rings = ClassRing[ClassRing(solid, members, window, position + k)
+                      for (k, (solid, members, window)) in enumerate(classes)]
+    position += length(rings)
+    ring_of = zeros(Int, nsolid)
+    for (k, ring) in enumerate(rings)
+        ring_of[ring.solid] = k
+        ring_of[ring.classes] .= k
+    end
     layout = StateLayout(nc, solid_amount, solid_count, extents, inputs,
         position+1:position+ns, position + ns + 1, position)
 
@@ -933,7 +1003,80 @@ function ReactorModel(system::ChemicalSystem, model::ActivityModel, initial::Aqu
         outflow === nothing ? Outflow(0.0) : outflow,
         ReactorEvent[e for e in events], layout, u0, scale,
         Matrix(element_matrix(system.components, system.elements)'), collect(frozen),
-        aqueous_position)
+        aqueous_position, rings, ring_of, copies)
+end
+
+# The same list of `solid => coefficient` with a solid replaced by another.
+replaced(changes::Vector{Pair{Int,Float64}}, from::Int, to::Int) =
+    Pair{Int,Float64}[(first(p) == from ? to : first(p)) => last(p) for p in changes]
+
+# Solids and reactions of the age classes. For each solid of `cohorts`: one solid per
+# class, of the same mineral, the same surface model and the same reference amount, absent
+# at the start; and, for each reaction that consumes the solid, one copy per class, with
+# the same law and the same parameters. Returns the solids and the reactions completed,
+# the classes as `(solid, solids of its classes, window)`, and the copies of each reaction.
+function age_class_solids(solids::Vector{SolidPhase}, reactions::Vector{KineticReaction}, cohorts, feeds, events)
+    copies = [Int[] for _ in reactions]
+    classes = Tuple{Int,Vector{Int},Float64}[]
+    isempty(cohorts) && return solids, reactions, classes, copies
+    solids, reactions = copy(solids), copy(reactions)
+    fed = fed_solids(length(solids), feeds, events)
+    allunique(first(cohort) for cohort in cohorts) || throw(ArgumentError(
+        "age classes are given twice for the same solid"))
+    for (name, ages) in cohorts
+        s = solid_index(solids, name)
+        solid = solids[s]
+        context = "solid \"$(solid.name)\", age classes"
+        fed[s] || throw(ArgumentError("$context: no feed and no addition brings this solid"))
+        is_geometric(solid.surface) || throw(ArgumentError(
+            "$context: they follow the size of the particles, and need a geometric surface model"))
+        consumers = [j for (j, r) in enumerate(reactions) if any(p -> first(p) == s && last(p) < 0, r.solids)]
+        for j in consumers
+            law = reactions[j].law
+            law isa BiomassSolidRate && law.solid == s && throw(ArgumentError(
+                "$context: the law of reaction \"$(reactions[j].name)\" takes the amount of the solid as a whole"))
+        end
+        members = Int[]
+        for k in 1:ages.count
+            push!(solids, checked_solid("$(solid.name), age class $k", solid.elements, solid.molar_volume,
+                solid.surface, 0.0; mineral = solid.mineral, reference = solid.reference))
+            c = length(solids)
+            push!(members, c)
+            for j in consumers
+                r = reactions[j]
+                terms = [StoichiometryTerm(term.name, term.nominal, term.parameter, term.components,
+                             replaced(term.solids, s, c)) for term in r.terms]
+                push!(reactions, KineticReaction("$(r.name), age class $k", r.law, r.components,
+                    replaced(r.solids, s, c), c, r.open_elements, r.reversible, r.reverse_law, r.phase, r.member, terms))
+                push!(copies, Int[])
+                push!(copies[j], length(reactions))
+            end
+        end
+        push!(classes, (s, members, ages.window))
+    end
+    allunique(solid.name for solid in solids) || throw(ArgumentError(
+        "a solid has the name of an age class (\"<solid>, age class <k>\")"))
+    allunique(r.name for r in reactions) || throw(ArgumentError(
+        "a reaction has the name of the copy of a reaction for an age class (\"<reaction>, age class <k>\")"))
+    return solids, reactions, classes, copies
+end
+
+# Solids that hold the particles of solid `s`: the solid itself and, when it has age
+# classes, its classes.
+function solid_parts(model::ReactorModel, s::Int)
+    k = model.ring_of[s]
+    return k != 0 && model.rings[k].solid == s ? vcat(s, model.rings[k].classes) : [s]
+end
+
+# Amount (mol) of solid `s` in the state `u`, its age classes included.
+solid_total(model::ReactorModel, u::AbstractVector, s::Int) =
+    sum(u[model.layout.solid_amount[c]] for c in solid_parts(model, s))
+
+# Solid that receives what a feed or an addition brings to solid `s`: the solid itself,
+# or the class of its ring that receives at this time of the simulation.
+function receiving_solid(model::ReactorModel, runtime, s::Int)
+    k = model.ring_of[s]
+    return k == 0 ? s : model.rings[k].classes[runtime.receiver[k]]
 end
 
 # Solids brought by the feeds and by the additions of solid.
@@ -1014,6 +1157,9 @@ mutable struct Runtime{T}
     seed::Vector{Float64}         # seed amount of each solid solution
     phase_peak::Vector{Float64}   # largest total amount reached by each solid solution
     log::Vector{Any}
+    receiver::Vector{Int}         # position, in each ring of age classes, of the class that receives
+    filled::Vector{Bool}          # the class that receives holds particles
+    spent::Vector{Bool}           # all the particles of the solid of the ring are consumed
 end
 
 struct Simulator{E,T,P<:AbstractVector}
@@ -1346,8 +1492,10 @@ function reactor_equations!(du, u, simulator::Simulator, t)
         # Intact particles: the amount and the number of particles rise together.
         for (s, amount) in feed.solids
             solid = model.solids[s]
-            du[L.solid_amount[s]] += flow * amount
-            du[L.solid_count[s]] += flow * amount / solid.reference
+            # The solid itself, or the age class that receives.
+            r = receiving_solid(model, runtime, s)
+            du[L.solid_amount[r]] += flow * amount
+            du[L.solid_count[r]] += flow * amount / solid.reference
             for (e, i) in enumerate(L.inputs)
                 du[i] += flow * amount * solid.elements[e]
             end
@@ -1369,6 +1517,10 @@ function reactor_equations!(du, u, simulator::Simulator, t)
             for (e, i) in enumerate(L.inputs)
                 du[i] -= out * solid.elements[e] * u[L.solid_amount[s]]
             end
+        end
+        # The particles consumed are counted as if they left with the suspension.
+        for ring in model.rings
+            du[ring.consumed] -= out * u[ring.consumed]
         end
     end
 

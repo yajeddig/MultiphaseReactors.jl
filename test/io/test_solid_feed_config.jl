@@ -141,12 +141,15 @@
 
     @testset "what the file refuses" begin
         continuous = "{type: continuous, residence_time: 500.0}"
-        # Age classes are not available yet.
-        for cohorts in ("{count: 2}", "{window: 100.0}", "{count: 1, window: 100.0}")
-            @test_throws "age classes are not available yet" model(pulp("{load: 100}", continuous;
-                rest = "      cohorts: $cohorts\n"))
+        # Age classes: a number of classes and a window, which go together.
+        for cohorts in ("{count: 2}", "{window: 100.0}", "{count: 1, window: 100.0}", "{count: 0}",
+            "{count: 2.5, window: 100.0}", "{count: 2, window: 0.0}", "{size: 3}",
+            "{solids: {Galena: {count: 2, window: 100.0}}}", "{solids: {Pyrite_ore: {size: 2}}}",
+            "{solids: {Pyrite_ore: 2}}", "{solids: {Gangue: {count: 2, window: 100.0}}}")
+            @test_throws ArgumentError model(pulp("{load: 100}", continuous; rest = "      cohorts: $cohorts\n"))
         end
-        @test_throws ArgumentError model(pulp("{load: 100}", continuous; rest = "      cohorts: {size: 3}\n"))
+        @test_throws "need a `window`" model(pulp("{load: 100}", continuous; rest = "      cohorts: {count: 2}\n"))
+        @test_throws "two classes at least" model(pulp("{load: 100}", continuous; rest = "      cohorts: {window: 100.0}\n"))
         @test model(pulp("{load: 100}", continuous; rest = "      cohorts: {count: 1}\n")) isa ReactorModel
         # One content per feed, with the trigger that suits it.
         @test_throws ArgumentError model(pulp("{load: 100}", continuous; rest = "      reagent: H2SO4\n"))
@@ -181,6 +184,56 @@
         @test_throws "precipitates" model(precipitate)
         # A solid with a geometric surface, absent at the start and that no feed brings.
         @test_throws ArgumentError model(with_concentrate(pulp("{load: 100}", continuous)))
+    end
+
+    @testset "age classes" begin
+        trigger = "{type: continuous, residence_time: 500.0}"
+        aged(cohorts; trigger = trigger) = pulp("{load: 100}", trigger; rest = "      cohorts: $cohorts\n  outflow: {follows: pulp}\n")
+        # The classes of the feed go to the solids whose particles a reaction consumes:
+        # the pyrite, not the inert solid.
+        reactor = model(aged("{count: 4, window: 125.0}"))
+        @test [solid.name for solid in reactor.solids] == vcat(["Pyrite_ore", "Gangue"], ["Pyrite_ore, age class $k" for k in 1:4])
+        ring = only(reactor.rings)
+        @test (ring.solid, ring.classes, ring.window) == (1, [3, 4, 5, 6], 125.0)
+        @test first.(only(reactor.feeds).solids) == [1, 2]
+        # Other values for some solids of the feed, by name.
+        @test isempty(model(aged("{count: 4, window: 125.0, solids: {Pyrite_ore: {count: 1}}}")).rings)
+        named = only(model(aged("{solids: {Pyrite_ore: {count: 2, window: 50.0}}}")).rings)
+        @test (length(named.classes), named.window) == (2, 50.0)
+        @test isempty(model(aged("{count: 1}")).rings)
+        @test isempty(model(aged("{solids: {Gangue: {count: 1}}}")).rings)
+
+        # The pyrite is hardly converted in this reactor: the classes then give the yield
+        # of one population. The inert solid follows the pulp in both cases.
+        results = map(("{count: 1}", "{count: 4, window: 350.0}")) do cohorts
+            config = load_text(aged(cohorts))
+            simulation = simulate(config, (0.0, 3000.0))
+            @test simulation.element_error < 1e-8 && simulation.charge_error < 1e-8
+            operator = MultiphaseReactors.parse_operator(config,
+                MultiphaseReactors.YAML.load("{type: residue_yield, element: S, scale: 100, solids: [Pyrite_ore]}"), "test")
+            yield = observe(operator, simulation, 3000.0)
+            @test yield ≈ 100 * (1 - mineral_amount(simulation, "Pyrite_ore", 3000.0) /
+                                     unreacted_amount(simulation, "Pyrite_ore", 3000.0)) rtol = 1e-9
+            (yield, solid_amount(simulation, "Gangue", 3000.0), unreacted_amount(simulation, "Pyrite_ore", 3000.0),
+                solid_amount(simulation, "Pyrite_ore", 3000.0))
+        end
+        @test 0.05 < results[1][1] < 1
+        @test results[2][1] ≈ results[1][1] rtol = 1e-3
+        @test results[2][2] ≈ results[1][2] rtol = 1e-7
+        @test results[2][3] ≈ results[1][3] rtol = 1e-7
+        @test results[2][4] ≈ results[1][4] rtol = 1e-5
+
+        # Doses of solid take age classes too. Two feeds that bring the same solid give
+        # it the same classes.
+        dose(cohorts) = head * "  feeds:\n    - name: dose\n      solids: {mass: 50}\n      trigger: {type: dated, times: [100.0, 700.0]}\n$cohorts"
+        dosed = model(dose("      cohorts: {count: 3, window: 200.0}\n"))
+        @test length(only(dosed.rings).classes) == 3
+        @test count(event -> event isa Addition, dosed.events) == 2
+        twice(a, b) = replace(aged(a), "  outflow: {follows: pulp}\n" =>
+            "    - name: dose\n      solids: {mass: 50}\n      trigger: {type: dated, times: [100.0]}\n      cohorts: $b\n  outflow: {follows: pulp}\n")
+        @test length(model(twice("{count: 4, window: 125.0}", "{count: 4, window: 125.0}")).rings) == 1
+        @test_throws "other age classes" model(twice("{count: 4, window: 125.0}", "{count: 4, window: 100.0}"))
+        @test_throws "other age classes" model(twice("{count: 4, window: 125.0}", "{count: 1}"))
     end
 
     @testset "observations of the solids" begin

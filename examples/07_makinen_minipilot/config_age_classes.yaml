@@ -1,0 +1,20 @@
+# Example 7 with age classes: the model of config.yaml, in which the particles that the
+# pulp brings are followed by the window of feeding in which they came, instead of
+# joining one population per solid. Nothing else changes. Simulated by age_classes.jl,
+# a minute and a half per trial. See README.md.
+extends: config.yaml
+
+reactor:
+  feeds:
+    - name: slurry
+      # Eight classes per solid. The window is a tenth of the residence time for the
+      # sulfides that ferric iron oxidises fast: the eight classes then cover the time in
+      # which a particle of sphalerite is consumed during the continuous phase. The
+      # pyrite is slow: half a residence time, so that its classes cover four residence
+      # times. The carbonates are consumed in an hour: one population.
+      cohorts:
+        count: 8
+        window: 0.32916667
+        solids:
+          Pyrite: {count: 8, window: 1.64583335}
+          Carbonates: {count: 1}

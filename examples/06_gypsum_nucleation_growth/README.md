@@ -128,7 +128,7 @@ With crystals of the same size, the growth is `k_g N^(1/3) n^(2/3)` times a func
 the solution, and the number of crystals `N` is proportional to `A_n`. Eight times more
 nuclei that grow half as fast give the same amount of solid at every time. The amount
 formed, hence the induction times and the curves, depends on `A_n k_g³` and on
-`Ea_n + 3 Ea_g` only (`docs/src/reactor.md`): the relation of Kolmogorov, Johnson, Mehl
+`Ea_n + 3 Ea_g` only (`docs/src/rate_laws.md`): the relation of Kolmogorov, Johnson, Mehl
 and Avrami between a rate of transformation, a rate of nucleation and a rate of growth.
 Checked on the eight curves: `A_n` multiplied by `x³` and `k_g` divided by `x`, over four
 decades of `k_g`, move the model by less than 3e-5 on `alpha`. Separating them takes a

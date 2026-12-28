@@ -168,7 +168,8 @@ idle_runtime(model::ReactorModel, t0::Float64, ::Type{T} = Float64) where {T} = 
         [s.initial for s in model.solids], falses(model.layout.nc),
         falses(size(model.equations.stoichiometry, 1)),
         zeros(T, length(model.equations.solutes)), zeros(length(model.phases)),
-        zeros(length(model.phases)), Any[]), model)
+        zeros(length(model.phases)), Any[], ones(Int, length(model.rings)),
+        falses(length(model.rings)), falses(length(model.rings))), model)
 
 function solution_pH(u::AbstractVector{Float64}, simulator::Simulator, proton::Int)
     _, ln_a = solution_state(simulator.model.equations, view(u, simulator.model.layout.solutes),
@@ -203,16 +204,56 @@ function add_reagent!(u, model::ReactorModel, components::Vector{Float64}, amoun
     return u
 end
 
-# Add the solids of an addition: intact particles, counted as an input.
-function add_solids!(u, model::ReactorModel, brought::Vector{Pair{Int,Float64}})
+# Add the solids of an addition: intact particles, counted as an input. They join the
+# solid itself, or the age class that receives.
+function add_solids!(u, model::ReactorModel, runtime::Runtime, brought::Vector{Pair{Int,Float64}})
     L = model.layout
     for (s, amount) in brought
         solid = model.solids[s]
-        u[L.solid_amount[s]] += amount
-        u[L.solid_count[s]] += amount / solid.reference
+        r = receiving_solid(model, runtime, s)
+        u[L.solid_amount[r]] += amount
+        u[L.solid_count[r]] += amount / solid.reference
         u[L.inputs] .+= amount .* solid.elements
     end
     return u
+end
+
+# Dates at which the age classes of a solid turn: one window apart, from the first time
+# at which a feed or an addition can bring the solid (the start of the simulation if it is
+# later) to the end of the window that holds the last.
+function rotation_dates(model::ReactorModel, ring::ClassRing, t0::Float64, t1::Float64)
+    first_supply, last_supply = Inf, -Inf
+    for feed in model.feeds
+        any(p -> first(p) == ring.solid, feed.solids) || continue
+        for (i, rate) in enumerate(feed.rates)
+            rate > 0 || continue
+            first_supply = min(first_supply, feed.times[i])
+            last_supply = max(last_supply, i < length(feed.times) ? feed.times[i+1] : Inf)
+        end
+    end
+    for event in model.events
+        (event isa Addition && any(p -> first(p) == ring.solid, event.solids)) || continue
+        first_supply = min(first_supply, event.time)
+        last_supply = max(last_supply, event.time)
+    end
+    origin, stop = max(t0, first_supply), min(t1, last_supply + ring.window)
+    dates = Float64[]
+    isfinite(origin) || return dates
+    k = 1
+    while origin + k * ring.window < stop
+        push!(dates, origin + k * ring.window)
+        k += 1
+    end
+    return dates
+end
+
+# The date of the sorted list `known` that is within `tolerance` of `date`, or `date`.
+function same_date(date::Float64, known::Vector{Float64}, tolerance::Float64)
+    i = searchsortedfirst(known, date)
+    for j in (i - 1, i)
+        1 <= j <= length(known) && abs(known[j] - date) <= tolerance && return known[j]
+    end
+    return date
 end
 
 # Release the frozen components that are produced again, or whose total was raised by
@@ -328,7 +369,7 @@ function (effects::DatedEffects)(integrator)
 end
 
 function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::Vector{Float64},
-    sources::Vector{Float64}, solid_thresholds::Vector{Float64})
+    sources::Vector{Float64}, solid_thresholds::Vector{Float64}; span::Tuple{Float64,Float64} = (0.0, 0.0))
     model = simulator.model
     runtime = simulator.runtime
     L = model.layout
@@ -354,6 +395,10 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         for (p, phase) in enumerate(model.phases)
             runtime.phase_peak[p] = max(runtime.phase_peak[p], plain(phase_total(integrator.u, model, phase)))
         end
+        # Whether the age class that receives holds particles: read by the event that turns the classes.
+        for (k, ring) in enumerate(model.rings)
+            runtime.filled[k] = plain(integrator.u[L.solid_count[ring.classes[runtime.receiver[k]]]]) > 0
+        end
         mark_modified!(integrator, false)
     end
     tracking = DiscreteCallback((u, t, integrator) -> true, track!; save_positions = (false, false))
@@ -366,6 +411,43 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                      if !r.reversible && any(p -> first(p) == s && last(p) < 0, r.solids)]
         (isempty(consumers) || solid.reference == 0) && continue
         consumers_of[s] = consumers
+        if model.ring_of[s] != 0
+            # A solid that has age classes, or one of its classes. When its particles are
+            # consumed they leave it, and stay counted in what the solid would hold had it
+            # not reacted. Its reactions stay on: without particle it has no surface. The
+            # event is recorded once, under the name of the solid, when none of its
+            # classes holds a particle any more.
+            k = model.ring_of[s]
+            ring = model.rings[k]
+            members = vcat(ring.solid, ring.classes)
+            feeding = [f for f in model.feeds if any(p -> first(p) == ring.solid, f.solids)]
+            # The class that receives is not exhausted while a feed runs.
+            receiving = t -> receiving_solid(model, runtime, ring.solid) == s &&
+                             any(f -> piecewise_rate(f.times, f.rates, t) > 0, feeding)
+            class_level = cbrt(solid_thresholds[s] / solid.reference)
+            class_condition = (u, t, integrator) -> begin
+                count = u[L.solid_count[s]]
+                (count > 0 && !receiving(t)) || return 1.0
+                return cbrt(max(u[L.solid_amount[s]], 0.0) / (count * solid.reference)) - class_level
+            end
+            sweep! = integrator -> begin
+                u = integrator.u
+                reaction = model.reactions[first(consumers)]
+                coefficient = last(only(p for p in reaction.solids if first(p) == s))
+                progress = u[L.solid_amount[s]] / -coefficient
+                add_reaction!(u, model, reaction, simulator.parameters, progress)
+                u[L.solid_amount[s]] = 0.0
+                u[ring.consumed] += u[L.solid_count[s]]
+                u[L.solid_count[s]] = 0.0
+                if all(m -> plain(u[L.solid_count[m]]) == 0, members)
+                    runtime.spent[k] = true
+                    record!(simulator, integrator.t, :exhaustion, model.solids[ring.solid].name)
+                end
+                finish!(integrator)
+            end
+            continuous(class_condition, nothing, sweep!)
+            continue
+        end
         # Feeds that bring the solid: it is not exhausted while one of them runs.
         suppliers = [f for f in model.feeds if any(p -> first(p) == s, f.solids)]
         supplied = t -> any(f -> piecewise_rate(f.times, f.rates, t) > 0, suppliers)
@@ -395,6 +477,17 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
     # A solid that was exhausted and that a feed brings again: its former particles are
     # gone, those brought are intact, and its reactions start again.
     restart!(integrator, s) = begin
+        if model.ring_of[s] != 0
+            # A solid that has age classes: the particles consumed are those of the event.
+            k = model.ring_of[s]
+            runtime.spent[k] || return false
+            ring = model.rings[k]
+            record!(simulator, integrator.t, :renewal, model.solids[s].name,
+                integrator.u[ring.consumed] * model.solids[s].reference)
+            integrator.u[ring.consumed] = 0.0
+            runtime.spent[k] = false
+            return true
+        end
         consumers = get(consumers_of, s, Int[])
         (isempty(consumers) || any(runtime.active[consumers])) && return false
         # What the particles consumed would hold is recorded: they stay counted in the
@@ -532,6 +625,40 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
         continuous(release_condition, release_now!, nothing)
     end
 
+    # Age classes: at the end of a window, the oldest class of the ring leaves it and
+    # receives in its turn. What it held joins the particles of the solid itself, amount
+    # and number of particles. Nothing turns when nothing was brought during the window.
+    # These events come before the additions: a dose at the end of a window goes to the
+    # class of the window that starts.
+    # A date at which classes turn is computed from a window. When it differs by the
+    # rounding of this computation from a date that the model gives (change of a feed or
+    # of the withdrawal, addition, withdrawal at once) or from the date at which other
+    # classes turn, it is that date: the integration does not stop twice.
+    known = Float64[event.time for event in model.events if event isa Union{Addition,Withdrawal}]
+    foreach(feed -> append!(known, filter(isfinite, feed.times)), model.feeds)
+    append!(known, filter(isfinite, model.outflow.times))
+    sort!(unique!(known))
+    for (k, ring) in enumerate(model.rings)
+        dates = [same_date(date, known, 1e-9 * ring.window) for date in rotation_dates(model, ring, span...)]
+        isempty(dates) && continue
+        sort!(unique!(append!(known, dates)))
+        append!(stops, dates)
+        instants = Set(dates)
+        turn! = integrator -> begin
+            u = integrator.u
+            position = mod1(runtime.receiver[k] + 1, length(ring.classes))
+            oldest = ring.classes[position]
+            u[L.solid_amount[ring.solid]] += u[L.solid_amount[oldest]]
+            u[L.solid_count[ring.solid]] += u[L.solid_count[oldest]]
+            u[L.solid_amount[oldest]] = 0.0
+            u[L.solid_count[oldest]] = 0.0
+            runtime.receiver[k] = position
+            runtime.filled[k] = false
+            mark_modified!(integrator, true)
+        end
+        push!(dated_events, DatedEvent(t -> runtime.filled[k] && t in instants, turn!))
+    end
+
     proton = any(e -> e isa Controller, model.events) ? proton_index(model.system) : 0
     for event in model.events
         if event isa Addition
@@ -539,7 +666,7 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
             act! = integrator -> begin
                 add_reagent!(integrator.u, model, event.components, 1.0)
                 foreach(p -> restart!(integrator, first(p)), event.solids)
-                add_solids!(integrator.u, model, event.solids)
+                add_solids!(integrator.u, model, runtime, event.solids)
                 record!(simulator, integrator.t, :addition, event.name)
                 finish!(integrator)
                 appear_after!(integrator)
@@ -556,6 +683,9 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                     u[L.inputs] .-= event.fraction .* u[L.solid_amount[s]] .* solid.elements
                     u[L.solid_amount[s]] *= 1 - event.fraction
                     u[L.solid_count[s]] *= 1 - event.fraction
+                end
+                for ring in model.rings
+                    u[ring.consumed] *= 1 - event.fraction
                 end
                 record!(simulator, integrator.t, :withdrawal, event.name, event.fraction)
                 finish!(integrator)
@@ -588,7 +718,8 @@ function build_callbacks(simulator::Simulator, tolerance::Float64, thresholds::V
                       finish!(integrator) : mark_modified!(integrator, false)))
     # A feed that starts to bring a solid that was exhausted.
     restarts = [(f, t) for f in model.feeds if !isempty(f.solids) for t in f.times if isfinite(t)]
-    exhausted = s -> (consumers = get(consumers_of, s, Int[]); !isempty(consumers) && !any(runtime.active[consumers]))
+    exhausted = s -> model.ring_of[s] != 0 ? runtime.spent[model.ring_of[s]] :
+                     (consumers = get(consumers_of, s, Int[]); !isempty(consumers) && !any(runtime.active[consumers]))
     brings_exhausted = (f, t) -> piecewise_rate(f.times, f.rates, t) > 0 && any(p -> exhausted(first(p)), f.solids)
     isempty(restarts) || push!(dated_events, DatedEvent(
         t -> any(r -> last(r) == t && brings_exhausted(first(r), t), restarts),
@@ -764,7 +895,7 @@ function simulate(model::ReactorModel, tspan::Tuple{<:Real,<:Real}; solver::Symb
     make_consistent!(u0, model, runtime; tolerance = consistency_tolerance)
 
     callback, stops = build_callbacks(simulator, Float64(consistency_tolerance), thresholds,
-        sources, solid_thresholds)
+        sources, solid_thresholds; span = (t0, t1))
     crystal_tolerances!(tolerances, model, Float64(abstol))
     weights = equation_weights(model)
     mass = Diagonal([weights; zeros(length(u0) - L.differential)])
@@ -968,7 +1099,9 @@ end
 """
     solid_amounts(simulation, t) -> Vector{Float64}
 
-Amount (mol) of each solid at time `t`, in the order of `model.solids`.
+Amount (mol) of each solid at time `t`, in the order of `model.solids`. The age classes
+of a solid ([`AgeClasses`](@ref)) are solids of the model: each has its own amount, and
+the amount given for the solid itself is that of its particles outside the classes.
 """
 function solid_amounts(simulation::Simulation, t::Real)
     model = simulation.model
@@ -980,10 +1113,13 @@ end
 """
     solid_amount(simulation, name, t)
 
-Amount (mol) of one solid at time `t`.
+Amount (mol) of one solid at time `t`. A solid that has age classes
+([`AgeClasses`](@ref)) is taken as a whole, its classes included.
 """
-solid_amount(simulation::Simulation, name::AbstractString, t::Real) =
-    solid_amounts(simulation, t)[solid_index(simulation.model.solids, name)]
+function solid_amount(simulation::Simulation, name::AbstractString, t::Real)
+    model = simulation.model
+    return solid_total(model, simulation.solution(t), solid_index(model.solids, name))
+end
 
 # Solids made of a mineral.
 function mineral_solids(model::ReactorModel, mineral::AbstractString)
@@ -1040,6 +1176,9 @@ function unreacted(simulation::Simulation, u::AbstractVector, s::Integer, t::Rea
         "solid \"$(solid.name)\" nucleates and grows: its number of particles is a number of " *
         "crystals, and the amount it would hold unreacted is not followed"))
     amount = u[model.layout.solid_count[s]] * solid.reference
+    # A solid that has age classes: its particles consumed since it was last fed again.
+    k = model.ring_of[s]
+    k != 0 && model.rings[k].solid == s && (amount += u[model.rings[k].consumed] * solid.reference)
     for event in simulation.events
         event.kind == :renewal && event.name == solid.name && event.time < t || continue
         amount += event.value * remaining_fraction(model, event.time, t)
@@ -1060,6 +1199,30 @@ function unreacted_amount(simulation::Simulation, mineral::AbstractString, t::Re
     model = simulation.model
     u = simulation.solution(t)
     return sum(unreacted(simulation, u, s, t) for s in mineral_solids(model, mineral))
+end
+
+"""
+    tail_share(simulation, solid, t)
+
+Share of the amount of a solid that has age classes ([`AgeClasses`](@ref)) which, at
+time `t`, is outside the classes: the particles present at the start and those that have
+left the ring, taken together at the size of their mean volume. Zero when the solid
+holds nothing.
+
+A large share for a solid that a feed has brought for long means that the ring is too
+short: the particles leave it before they are consumed, and the result gets closer to
+that of a single population.
+"""
+function tail_share(simulation::Simulation, solid::AbstractString, t::Real)
+    model = simulation.model
+    L = model.layout
+    s = solid_index(model.solids, solid)
+    k = model.ring_of[s]
+    (k != 0 && model.rings[k].solid == s) || throw(ArgumentError("solid \"$solid\" has no age classes"))
+    u = simulation.solution(t)
+    own = max(u[L.solid_amount[s]], 0.0)
+    total = own + sum(max(u[L.solid_amount[c]], 0.0) for c in model.rings[k].classes)
+    return total > 0 ? own / total : 0.0
 end
 
 # Share of a solid made of the mass of its nuclei above which `simulate` warns.
@@ -1170,11 +1333,14 @@ total_saturation(state::AqueousState, members::AbstractVector{<:AbstractString})
 """
     extent(simulation, reaction, t)
 
-Cumulative extent (mol) of a reaction at time `t`.
+Cumulative extent (mol) of a reaction at time `t`. For a reaction that consumes a solid
+that has age classes ([`AgeClasses`](@ref)), it is the extent over the solid as a whole:
+the reaction and its copies for the classes.
 """
 function extent(simulation::Simulation, reaction::AbstractString, t::Real)
     model = simulation.model
     j = findfirst(r -> r.name == reaction, model.reactions)
     j === nothing && throw(ArgumentError("unknown reaction \"$reaction\""))
-    return simulation.solution(t)[model.layout.extents[j]]
+    u = simulation.solution(t)
+    return u[model.layout.extents[j]] + sum((u[model.layout.extents[c]] for c in model.copies[j]); init = 0.0)
 end
